@@ -1384,13 +1384,13 @@ paths:
     post:
       summary: Sanal para birimi işlemi oluştur
       description: |
-        Tek bir atomik işlemde bir profil için bir veya daha fazla sanal para birimini alacaklandırır veya borçlandırır. Alacaklandırmak (vermek) için pozitif `amount`, borçlandırmak (harcamak) için negatif `amount` kullanın. Tüm öğeler birlikte uygulanır — herhangi bir öğe başarısız olursa hiçbiri uygulanmaz.
+        Tek bir atomik işlemde bir profil için bir veya daha fazla sanal para birimine alacak veya borç kaydeder. Alacak (ver) için pozitif `amount`, borç (harca) için negatif `amount` kullanın. Tüm öğeler birlikte uygulanır — herhangi bir öğe başarısız olursa hiçbiri uygulanmaz.
 
-        Bakiye 0 ile 2147483647 arasında olabilir; bu, işaretli 32-bit tam sayının en büyük değeridir. Bakiyeyi 2147483647'nin üzerine çıkaracak bir alacaklandırma `balance_overflow` hatasıyla başarısız olur.
+        Bakiye 0 ile 2147483647 (işaretli 32-bit tam sayının en büyük değeri) arasında olabilir. Bakiyeyi 2147483647'nin üzerine çıkaracak bir alacak, `balance_overflow` hatasıyla başarısız olur.
 
-        Her para birimi kodu istek başına yalnızca bir kez görünebilir. Bu uç nokta aracılığıyla yapılan bir alacaklandırma her zaman süresi dolmayan bir bakiye oluşturur.
+        Her para birimi kodu istek başına yalnızca bir kez görünebilir. Bir öğenin alacaklarının sona ermesini sağlamak için, belirli bir tarih ve saat ya da 30 gün gibi bir süreyle birlikte `expires` alanını o öğeye ekleyin. Alacaklar sona erdiğinde, kullanıcılar kalan alacakları artık harcayamaz ve Adapty bunları `balance` alanından kaldırır.
 
-        İşlemi sanal para birimi analizlerinde kullanılabilir hale getirmek için `operation` ve `feature` ile etiketleyin. Tüm etiketleme alanları isteğe bağlıdır: yalnızca `items` ve `metadata` içeren bir istek `operation: null` olarak kaydedilir.
+        İşlemi sanal para birimi analizlerinde kullanılabilir hale getirmek için `operation` ve `feature` ile etiketleyin. Tüm etiketleme alanları isteğe bağlıdır: yalnızca `items` ve `metadata` içeren bir istek `operation: null` ile kaydedilir.
       operationId: createVirtualCurrencyTransaction
       tags:
         - Virtual Currency
@@ -1416,9 +1416,9 @@ paths:
             type: string
             format: uuid
           description: |
-            İsteğe bağlı. Yeni bir işlem için UUID v4 oluşturun ve `Idempotency-Key` ile gönderin. Anahtarı ve ilk isteğin zamanını kaydedin. Yeni bir anahtar veya süresi dolmuş bir anahtar ikinci bir alacak ya da borç işlemine neden olabilir.
+            İsteğe bağlı. Yeni bir işlem için UUID v4 oluşturun ve `Idempotency-Key` ile gönderin. Anahtarı ve ilk isteğin zamanını kaydedin. Yeni bir anahtar veya süresi dolmuş bir anahtar ikinci bir alacak ya da borca neden olabilir.
 
-            Adapty başarılı bir sonucu bir saate kadar kaydeder. İlk istekten itibaren bir saat içinde yeniden denemek için aynı uygulama içinde aynı profil için aynı anahtar ve istek gövdesini gönderin. Kaydedilen bir sonuç, başka bir bakiye değişikliği olmaksızın HTTP 201 döndürür. Adapty'nin anahtarı var ancak sonucu yoksa, yeniden deneme [HTTP 409 `idempotency_in_flight`](/docs/ss-409#idempotency_in_flight) döndürür.
+            Adapty başarılı bir sonucu en fazla bir saat boyunca saklar. İlk istekten itibaren bir saat içinde yeniden denemek için, aynı uygulama içindeki aynı profil için aynı anahtar ve istek gövdesini gönderin. Kaydedilmiş bir sonuç, başka bir bakiye değişikliği olmaksızın HTTP 201 döndürür. Adapty anahtara sahipken sonuç yoksa, yeniden deneme [HTTP 409 `idempotency_in_flight`](/docs/ss-409#idempotency_in_flight) döndürür.
       requestBody:
         required: true
         content:
@@ -1427,7 +1427,7 @@ paths:
               $ref: '#/components/schemas/VirtualCurrencyTransactionRequest'
             examples:
               debit:
-                summary: Bir özellik için bir para birimini harca (borçlandır)
+                summary: Bir özellik için para birimi harca (borçlandır)
                 value:
                   items:
                     - currency_code: COINS
@@ -1437,13 +1437,36 @@ paths:
                   customer_placement_id: level-complete
                   reference_id: session_7781
               credit:
-                summary: Bonus olarak bir para birimini ver (alacaklandır)
+                summary: Bonus olarak bir para birimi ver (alacaklandır)
                 value:
                   items:
                     - currency_code: COINS
                       amount: 500
                   operation: reward
                   feature: welcome
+              credit_with_expiry:
+                summary: Belirli bir tarihte sona erecek şekilde bir para birimi ver (alacaklandır)
+                description: Örnek tarihi gelecekteki bir tarih ve saatle değiştirin.
+                value:
+                  items:
+                    - currency_code: COINS
+                      amount: 100
+                      expires:
+                        type: date
+                        value: '2027-02-01T00:00:00Z'
+                  operation: reward
+                  feature: daily_bonus
+              credit_with_duration:
+                summary: 30 gün sonra sona erecek şekilde bir para birimi ver (alacaklandır)
+                value:
+                  items:
+                    - currency_code: COINS
+                      amount: 100
+                      expires:
+                        type: duration
+                        value: P30D
+                  operation: reward
+                  feature: daily_bonus
               store_purchase_credit:
                 summary: Arka ucunuzun yönettiği bir satın alma için coin alacaklandır
                 value:
@@ -1504,13 +1527,13 @@ paths:
           description: |
             Hatalı istek. `error_code` alanı nedeni tanımlar:
 
-            - `validation_error` — gövde veya başlıklar geçersiz. Örneğin, bir etiketleme alanı biçimini bozuyor, `items` boş veya 20'den fazla girdi içeriyor, bir `amount` 0 veya int32 aralığının dışında, bir para birimi kodu tekrar ediyor, `metadata` kısıtlamalarını bozuyor ya da ne `adapty-profile-id` ne de `adapty-customer-user-id` gönderilmiş. `errors[].source` alanı adını belirtir. `store`'un `store_transaction_id` olmadan gönderilmesi gibi birden fazla alanı kapsayan bir denetimde `source` boş bir dizedir.
+            - `validation_error` — gövde veya başlıklar geçersiz. Örneğin, bir etiketleme alanı biçimini bozuyor, `items` boş veya 20'den fazla girdi içeriyor, bir `amount` 0 veya int32 aralığı dışında, bir para birimi kodu tekrarlanıyor, `metadata` kısıtlamalarını ihlal ediyor, `expires` kurallarını bozuyor ya da ne `adapty-profile-id` ne de `adapty-customer-user-id` gönderilmiş. `errors[].source` alanı adını belirtir. `store_transaction_id` olmadan gönderilen `store` gibi birden fazla alanı kapsayan bir denetim için `source` boş bir dizedir.
             - `parse_error` — gövde geçerli JSON değil.
             - `idempotency_key_invalid` — `Idempotency-Key` bir UUID v4 değil.
             - `unknown_currency` — para birimi uygulamada ayarlanmamış.
             - `unknown_store` — `store`, uygulamada ayarlanmamış özel bir mağaza.
-            - `insufficient_balance` — bir borç işlemi mevcut bakiyeyi aşıyor.
-            - `balance_overflow` — bir alacak işlemi bakiyeyi 2147483647'nin üzerine çıkaracak.
+            - `insufficient_balance` — bir borç mevcut bakiyeyi aşıyor.
+            - `balance_overflow` — bir alacak bakiyeyi 2147483647'nin üzerine çıkaracak.
           content:
             application/json:
               schema:
@@ -1526,7 +1549,7 @@ paths:
                     error_code: validation_error
                     status_code: 400
                 store_pair:
-                  summary: store, store_transaction_id olmadan gönderildi
+                  summary: store_transaction_id olmadan store gönderildi
                   value:
                     errors:
                       - source: ''
@@ -1557,12 +1580,12 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: |
-            Adapty, bu profil için aynı `Idempotency-Key` ile başka bir istek aldı ancak döndürecek bir sonucu yok. Orijinal istek bakiyeyi zaten değiştirmiş olabilir.
+            Adapty, bu profil için aynı `Idempotency-Key` ile başka bir istek aldı ancak döndürecek bir sonuç yok. Orijinal istek bakiyeyi zaten değiştirmiş olabilir.
 
-            Yeni bir anahtar veya süresi dolmuş bir anahtar ikinci bir alacak ya da borç işlemine neden olabilir. `Retry-After` yanıt başlığındaki saniye sayısı kadar bekleyin. İlk istekten bu yana bir saatten az zaman geçtiyse, aynı anahtar ve gövdeyle aynı profil için yeniden deneyin. HTTP 201, işlemi ve bakiye değişikliklerini döndürür. Bir saat geçtiyse veya yeniden [`idempotency_in_flight`](/docs/ss-409#idempotency_in_flight) alırsanız, yeniden denemeyi durdurun ve o profil için [işlemi arayın](/docs/api-adapty/operations/listVirtualCurrencyTransactions).
+            Yeni bir anahtar veya süresi dolmuş bir anahtar ikinci bir alacak ya da borca neden olabilir. `Retry-After` yanıt başlığındaki saniye sayısı kadar bekleyin. İlk istekten bu yana bir saatten az geçtiyse, aynı profil için aynı anahtar ve gövdeyle yeniden deneyin. HTTP 201, işlemi ve bakiye değişikliklerini döndürür. Bir saat geçtiyse veya yeniden [`idempotency_in_flight`](/docs/ss-409#idempotency_in_flight) alıyorsanız, yeniden denemeleri durdurun ve söz konusu profil için [işlemi arayın](/docs/api-adapty/operations/listVirtualCurrencyTransactions).
           headers:
             Retry-After:
-              description: İsteği yeniden denemeden önce beklemeniz gereken saniye sayısı.
+              description: İsteği yeniden denemeden önce beklenecek saniye sayısı.
               schema:
                 type: integer
           content:
@@ -1578,17 +1601,17 @@ paths:
                 status_code: 409
         '429':
           description: |
-            Çok fazla istek. Uygulama başına veya genel hız sınırı aşıldı (`error_code` değeri `rate_limited`). Varsayılan sınırlar uygulama başına dakikada 600 istek ve genel olarak dakikada 6000 istektir.
+            Çok fazla istek. Uygulama başına veya genel istek hızı sınırı aşıldı (`error_code` değeri `rate_limited`). Varsayılan sınırlar uygulama başına dakikada 600 istek ve genel olarak dakikada 6000 istektir.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '500':
-          description: Dahili sunucu hatası
+          description: Sunucu içi hata
     get:
       summary: Sanal para birimi işlemlerini listele
       description: |
-        Bir profil için sanal para birimi işlem geçmişini en yeniden en eskiye doğru döndürür. Sonuçlar imleç tabanlı sayfalama kullanır: yanıt null olmayan bir `pagination.next_cursor` içerdiğinde, bir sonraki sayfayı getirmek için bunu `cursor` sorgu parametresi olarak geri gönderin.
+        Bir profil için sanal para birimi işlem geçmişini en yeniden en eskiye doğru döndürür. Sonuçlar imleç tabanlı sayfalama kullanır: yanıt null olmayan bir `pagination.next_cursor` içerdiğinde, bir sonraki sayfayı almak için bunu `cursor` sorgu parametresi olarak geri gönderin.
       operationId: listVirtualCurrencyTransactions
       tags:
         - Virtual Currency
@@ -1612,13 +1635,13 @@ paths:
           required: false
           schema:
             type: string
-          description: Geçmişi tek bir sanal para birimi koduna göre filtrele.
+          description: Geçmişi tek bir sanal para birimi koduyla filtrele.
         - name: cursor
           in: query
           required: false
           schema:
             type: string
-          description: Önceki yanıtta `pagination.next_cursor` olarak döndürülen opak sayfalama imleci. İlk sayfayı getirmek için atlayın.
+          description: Önceki yanıtta `pagination.next_cursor` olarak döndürülen opak sayfalama imleci. İlk sayfayı almak için atlanır.
         - name: limit
           in: query
           required: false
@@ -1667,6 +1690,27 @@ paths:
                     store: app_store
                     store_transaction_id: '2000001218103228'
                     created_at: '2026-05-22T18:05:12Z'
+                  - transaction_id: 0190e8a0-7d31-7a42-9c5e-5b8f2e1d3a77
+                    transaction_type: scheduled_credit
+                    items:
+                      - currency_code: COINS
+                        amount: 20
+                        balance_after: 11450
+                        expires_at: 2026-06-19T10:00:00.000000+0000
+                    metadata:
+                      source: scheduled_credit
+                      vendor_transaction_id: '2000001218100117'
+                    operation: top_up
+                    feature: null
+                    customer_placement_id: null
+                    reference_id: null
+                    is_sandbox: false
+                    store: app_store
+                    store_transaction_id: '2000001218100117'
+                    slot_index: 3
+                    scheduled_at: '2026-05-22T10:00:00Z'
+                    is_top_up: false
+                    created_at: '2026-05-22T10:00:41Z'
                   - transaction_id: 0190e5c0-3f18-7b9a-9e6d-44a1c8b27e03
                     transaction_type: subscription_renewal
                     items:
@@ -1688,7 +1732,7 @@ paths:
           description: |
             Hatalı istek. `error_code` alanı nedeni tanımlar:
 
-            - `validation_error` — `limit` 1–100 aralığının dışında ya da ne `adapty-profile-id` ne de `adapty-customer-user-id` gönderilmemiş.
+            - `validation_error` — `limit` 1–100 aralığının dışında ya da ne `adapty-profile-id` ne de `adapty-customer-user-id` gönderilmiş.
             - `invalid_cursor` — `cursor` değeri ayrıştırılamıyor.
           content:
             application/json:
@@ -1707,12 +1751,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '500':
-          description: Dahili sunucu hatası
+          description: Sunucu içi hata
   /api/v2/server-side-api/vc/balances/:
     get:
       summary: Sanal para birimi bakiyelerini listele
       description: |
-        Bir profil için her sanal para biriminin mevcut bakiyesini döndürür. Uygulamanın sanal para birimi yoksa `data` boş bir dizidir.
+        Bir profil için her sanal para biriminin mevcut bakiyesini döndürür. Uygulamanın sanal para birimi yoksa `data` boş bir dizi olarak döner.
       operationId: listVirtualCurrencyBalances
       tags:
         - Virtual Currency
@@ -1724,13 +1768,13 @@ paths:
           required: false
           schema:
             type: string
-          description: Sisteminizde müşterinin benzersiz kimliği. `adapty-customer-user-id` veya `adapty-profile-id`'den biri zorunludur.
+          description: Sisteminizde müşterinin benzersiz kimliği. `adapty-customer-user-id` veya `adapty-profile-id` alanlarından biri zorunludur.
         - name: adapty-profile-id
           in: header
           required: false
           schema:
             type: string
-          description: Sisteminizde profilin benzersiz kimliği. Anonim profillerle çalışıyorsanız en iyi seçeneğinizdir. `adapty-customer-user-id` veya `adapty-profile-id`'den biri zorunludur.
+          description: Sisteminizde profilin benzersiz kimliği. Anonim profillerle çalışıyorsanız en iyi seçenektir. `adapty-customer-user-id` veya `adapty-profile-id` alanlarından biri zorunludur.
       responses:
         '200':
           description: Bakiyeler başarıyla döndürüldü
@@ -1761,6 +1805,7 @@ paths:
                       expiring:
                         - amount: 3000
                           expires_at: 2026-12-24T10:00:00.000000+0000
+                          source_class: included
                       expiring_later: 0
                       expired: 0
                   - code: ENERGY
@@ -1774,7 +1819,7 @@ paths:
                       expiring_later: 0
                       expired: 0
         '400':
-          description: Hatalı istek. Ne `adapty-profile-id` ne de `adapty-customer-user-id` gönderilmedi (`error_code` değeri `validation_error`).
+          description: Geçersiz istek. Ne `adapty-profile-id` ne de `adapty-customer-user-id` gönderilmedi (`error_code` değeri `validation_error`).
           content:
             application/json:
               schema:
@@ -1792,7 +1837,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '500':
-          description: Sunucu içi hata
+          description: Sunucu tarafında dahili hata
 components:
   securitySchemes:
     apikeyAuth:
@@ -3443,48 +3488,75 @@ components:
             İşlemin ne anlama geldiği. Çoğu entegrasyon dört değere ihtiyaç duyar: `spend`, `spend_reversal`, `reward`, `reward_reversal`. Belirtilmezse işlem kaydedilir ve `operation: null` ile döndürülür.
 
 
-            Değerler: `top_up` — bir satın alma, abonelik veya deneme için alınan jeton kredisi; `refund` — para iade edildiği için geri alınan jetonlar; `spend` — bir özellik veya içerik için harcanan jetonlar; `spend_reversal` — başarısız bir işlem (örneğin başarısız bir oluşturma) için iade edilen jetonlar; `reward` — bir bonus, ödül veya destek tazminatı; `reward_reversal` — geri alınan bir ödül; `exchange` — bir işlem içinde zıt işaretli kalemlerle para birimleri arasında dönüşüm; `expiry` — süresi dolan jetonlar; `migration` — kendi sisteminizden taşınan bakiyeler; `adjustment` — uygulama içi ekonominin dışında teknik bir bakiye düzeltmesi.
+            Değerler: `top_up` — bir satın alma, abonelik, zamanlanmış kredi veya deneme için alacaklandırılan coinler; `refund` — para iade edildiği için geri alınan coinler; `spend` — bir özellik veya içerik için harcanan coinler; `spend_reversal` — başarısız bir işlem (örneğin başarısız bir oluşturma) nedeniyle iade edilen coinler; `reward` — bir bonus, ödül veya destek tazminatı; `reward_reversal` — geri alınan bir ödül; `exchange` — zıt işaretli öğelerle tek bir işlemde para birimleri arasında dönüşüm; `expiry` — süresi dolan coinler; `migration` — kendi sisteminizden taşınan bakiyeler; `adjustment` — uygulama içi ekonominin dışında teknik bir bakiye düzeltmesi.
         feature:
           type: string
           description: |
-            Jetonların ne için harcandığı veya ne için verildiği. Tek kelime, isteğe bağlı olarak noktalı bir alt tür ile: `^[a-zA-Z0-9_]{1,32}(\.[a-zA-Z0-9_]{1,32})?$` ile eşleşmelidir. Gönderildiği şekilde, büyük/küçük harf duyarlı olarak saklanır. Fiyat, katman, sürüm veya varyant kodlamayın. Örnek: `power_up.extra_life`.
+            Coinlerin ne için harcandığı veya ne için verildiği. Bir kelime, isteğe bağlı olarak noktalı bir alt tür ile: `^[a-zA-Z0-9_]{1,32}(\.[a-zA-Z0-9_]{1,32})?$` ile eşleşmelidir. Gönderildiği şekilde saklanır, büyük/küçük harf duyarlıdır. Fiyat, katman, sürüm veya varyant kodlamayın. Örnek: `power_up.extra_life`.
         customer_placement_id:
           type: string
           description: |
-            Uygulamanızda işlemin gerçekleştiği ekranın veya placement'ın kimliği. Bu sizin kendi kimliğinizdir, bir Adapty placement kimliği değildir. `^[a-zA-Z0-9_.-]{1,128}$` ile eşleşmelidir. Gönderildiği şekilde saklanır. Örnek: `onboarding-step-3`.
+            Uygulamanızda işlemin gerçekleştiği ekranın veya placement'ın kimliği. Bu, bir Adapty placement kimliği değil, kendi kimliğinizdir. `^[a-zA-Z0-9_.-]{1,128}$` ile eşleşmelidir. Gönderildiği şekilde saklanır. Örnek: `onboarding-step-3`.
         reference_id:
           type: string
           description: |
-            Sisteminizdeki ilgili nesnenin kimliği; örneğin bir oluşturma, ödül veya destek talebi. 1–128 karakter; kontrol, BIDI ve sıfır genişlikli karakterler reddedilir. Buraya kişisel veri koymayın. Örnek: `ticket_48213`.
+            Sisteminizdeki ilgili nesnenin kimliği; örneğin oluşturulan bir görsel, bir ödül veya bir destek talebi. 1–128 karakter; kontrol, BIDI ve sıfır genişlikli karakterler reddedilir. Buraya kişisel veri koymayın. Örnek: `ticket_48213`.
         is_sandbox:
           type: boolean
           default: false
-          description: Test sırasında verdiğiniz jetonlar için `true` olarak ayarlayın.
+          description: Test sırasında verdiğiniz coinler için `true` olarak ayarlayın.
         store:
           type: string
           description: |
-            Bu işlemin atıfta bulunduğu satın almanın mağazası: `app_store`, `play_store`, `stripe`, `paddle`, `funnelfox-billing` veya uygulamada kurulu özel bir mağazanın kimliği. En fazla 30 karakter. `store_transaction_id` ile birlikte gönderin.
+            Bu işlemin atıfta bulunduğu satın almanın mağazası: `app_store`, `play_store`, `stripe`, `paddle`, `funnelfox-billing` veya uygulamada yapılandırılmış özel bir mağazanın kimliği. En fazla 30 karakter. `store_transaction_id` ile birlikte gönderin. Adapty çifti işlemle birlikte kaydeder ve işlem geçmişinde ile sanal para birimi dışa aktarımında döndürür; böylece bu kredileri satın almayla eşleştirebilirsiniz.
 
             Yalnızca Set işlemi, `funnelfox-billing` için `billing` ve `funnelfox_billing` takma adlarını kabul eder.
 
-            App Store, Google Play, Stripe, Paddle veya FunnelFox Billing bir satın almayı tamamen iade ettiğinde, Adapty arka ucunuzun bu satın alma için kullanıcıya verdiği kredileri geri alır. Adapty kredileri, profil ve `store_transaction_id` aracılığıyla satın almayla eşleştirir. Yalnızca kullanıcının harcamadığı miktarı geri alır. Özel bir mağaza iadesi için arka ucunuzun kredileri geri alması gerekir.
+            Satın almanın mağaza iadesi, bu uç nokta aracılığıyla verilen kredileri değiştirmez. İade sonrasında kredileri geri almak için yeni bir işlemle bunları borçlandırın.
         store_transaction_id:
           type: string
           description: |
-            İlgili satın almanın mağaza işlem kimliği. En fazla 50 karakter. Yalnızca bir referanstır: Adapty bunun var olduğunu veya benzersiz olduğunu doğrulamaz. `store` ile birlikte gönderin.
+            O satın almanın mağaza işlem kimliği. En fazla 50 karakter. Adapty bunu gönderdiğiniz şekilde kaydeder: satın almayı mağazada aramaz veya kimliğin benzersiz olduğunu doğrulamaz. `store` ile birlikte gönderin.
       required:
         - items
+    VirtualCurrencyGrantExpires:
+      type: object
+      description: |
+        Bu öğenin kredilerinin ne zaman sona ereceği. Yalnızca bir kredi (pozitif `amount`) için gönderin. `expires` belirtilmezse krediler hiçbir zaman sona ermez. Minimum süre yoktur. Bir işlemin her öğesinin kendi `expires` değeri vardır.
+
+        - `type: date` için `value` değerini UTC ofseti veya `Z` içeren gelecekteki bir ISO 8601 tarih ve saat değerine ayarlayın. Örneğin, `2027-01-31T16:00:00-08:00` ve `2027-02-01T00:00:00Z` aynı anı temsil eder. Adapty bu anı UTC olarak depolar ve döndürür.
+        - `type: duration` için `value` değerini tam yıl, ay, hafta veya gün cinsinden pozitif bir ISO 8601 süresi olarak ayarlayın; örneğin `P30D` veya `P1M`. Adapty süreyi hibe zamanından itibaren hesaplar. Hedef ayda karşılık gelen bir gün yoksa krediler o ayın son gününde sona erer.
+
+        Herhangi bir öğenin geçersiz bir `expires` değeri varsa Adapty `validation_error` döndürür ve bakiyede hiçbir değişiklik yapmaz. Bu durum; bir borç üzerindeki `expires`, mevcut zamanda veya öncesindeki tarihler ve geçersiz süreler için de geçerlidir.
+      properties:
+        type:
+          type: string
+          enum:
+            - date
+            - duration
+          description: '`value` değerinin biçimi.'
+        value:
+          type: string
+          description: '`date` için UTC ofseti içeren bir ISO 8601 tarih-saat değeri ya da `duration` için tam takvim birimleri cinsinden pozitif bir ISO 8601 süresi.'
+      required:
+        - type
+        - value
+      example:
+        type: duration
+        value: P30D
     VirtualCurrencyBalanceAdjustment:
       type: object
       properties:
         currency_code:
           type: string
-          description: Düzenlenecek sanal para birimi kodu.
+          description: Ayarlanacak sanal para birimi kodu.
         amount:
           type: integer
           format: int32
           description: |
-            Uygulanacak miktar. Pozitif bir değer para birimini alacaklandırır (ekler); negatif bir değer ise borçlandırır (harcar). Sıfır olamaz.
+            Uygulanacak miktar. Pozitif bir değer para birimini ekler (verir); negatif bir değer düşer (harcar). Sıfır olamaz.
+        expires:
+          $ref: '#/components/schemas/VirtualCurrencyGrantExpires'
       required:
         - currency_code
         - amount
@@ -3588,28 +3660,28 @@ components:
         - expiry
     VirtualCurrencyBalanceExpiry:
       type: object
-      description: Yanıt anındaki bakiye, son kullanma tarihine göre bölünmüş olarak gösterilir. `non_expiring`, `expiring[].amount` toplamı, `expiring_later` ve `expired` değerleri birlikte `balance` değerini oluşturur.
+      description: Yanıt anındaki bakiye, son kullanma zamanına göre ayrılmış olarak. `non_expiring`, `expiring[].amount` toplamı, `expiring_later` ve `expired` değerleri birlikte `balance` değerini oluşturur.
       properties:
         non_expiring:
           type: integer
           format: int32
           minimum: 0
-          description: Hiç sona ermeyen krediler.
+          description: Hiç süresi dolmayan krediler.
         expiring:
           type: array
-          description: Sona eren krediler, son kullanma tarihine göre gruplandırılmış ve en yakın tarihten itibaren sıralanmıştır. En fazla 10 son kullanma tarihi listelenir. Daha sonraki son kullanma tarihlerine sahip krediler `expiring_later` alanında toplanır.
+          description: Süresi dolacak krediler, son kullanma zamanına ve `source_class` değerine göre gruplandırılmış, en yakın tarihten başlayarak sıralanmış. En fazla 10 grup listelenir. Sonraki grupların kredileri, listelenen son grupla aynı zamanda süresi dolsa bile `expiring_later` alanında toplanır.
           items:
             $ref: '#/components/schemas/VirtualCurrencyExpiringAmount'
         expiring_later:
           type: integer
           format: int32
           minimum: 0
-          description: '`expiring` alanındaki 10 son kullanma zamanının ötesindeki, sona eren krediler. `expiring` alanında 10 kayıt yoksa 0 değerini alır.'
+          description: '`expiring` alanındaki 10 grubun ötesinde kalan, süresi dolacak krediler. `expiring` alanında 10 giriş yoksa 0 olur.'
         expired:
           type: integer
           format: int32
           minimum: 0
-          description: Son kullanma tarihi geçmiş ancak hâlâ `balance` alanında sayılan krediler. Kullanıcılar bu kredileri harcayamaz ve Adapty bunları birkaç dakika içinde `balance` alanından kaldırır; bu nedenle değer genellikle 0'dır.
+          description: Son kullanma süresi geçmiş ancak hâlâ `balance` değerine dahil edilen krediler. Kullanıcılar bunları harcayamaz; Adapty bu kredileri daha sonra `balance` değerinden kaldırır.
       required:
         - non_expiring
         - expiring
@@ -3622,14 +3694,22 @@ components:
           type: integer
           format: int32
           minimum: 1
-          description: '`expires_at` tarihinde süresi dolacak kredi sayısı (kullanıcı daha önce harcamazsa).'
+          description: '`expires_at` tarihinde sona erecek kredi sayısı (kullanıcı daha önce harcamazsa).'
         expires_at:
           type: string
-          description: Bu kredilerin UTC cinsinden en geç sona erme zamanı. Dönem bitmeden gerçekleşen bir abonelik yenilemesi veya iade, bu kredileri daha erken kaldırabilir.
+          description: Bu kredilerin UTC cinsinden sona erme zamanı. Abonelik kredileri için, ek süre sona erme tarihini uzatabilir. Erken yenileme, dönem sonu kredilerini daha erken sona erdirebilir; iade ise kredileri sona ermeden önce kaldırabilir.
           example: 2026-12-24T10:00:00.000000+0000
+        source_class:
+          type: string
+          enum:
+            - included
+            - purchased
+          description: |
+            Bu kredilerin kaynağı. `included`: bir aboneliğin kredileri (her ödemede, zamanlanmış bir kredi veya ücretsiz dönem başlangıcında) ve bu API aracılığıyla ya da Adapty Kontrol Paneli'nde verilen krediler. `purchased`: tek seferlik satın alma ürününün kredileri. Harcama önce `included` kredileri, ardından `purchased` kredileri kullanır. Aynı sona erme zamanına sahip iki sınıfın kredileri ayrı gruplarda yer alır.
       required:
         - amount
         - expires_at
+        - source_class
     VirtualCurrencyTransactionsHistoryResponse:
       type: object
       description: Bir profil için sanal para birimi işlemlerinin sayfalandırılmış listesi.
@@ -3653,7 +3733,9 @@ components:
         transaction_type:
           type: string
           description: |
-            İşlemin kaynağı. `store_purchase`, `subscription_renewal`, `trial_start`, `api_transaction`, `dashboard_transaction`, `refund` veya `expiry` değerlerinden biri.
+            İşlemin kaynağı. Örnekler arasında `store_purchase`, `subscription_renewal`, `trial_start`, `scheduled_credit`, `api_transaction`, `dashboard_transaction`, `refund` ve `expiry` yer alır.
+
+            `scheduled_credit`, bir aboneliğin kullanıcı abonelik ödemelerini yaptığı sürece sabit bir programa göre (her gün, hafta veya ay) verdiği bir kredidir. Kullanıcının tek seferinde ödediği bir ürün değişikliği de mevcut aralık için `is_top_up: true` ile `scheduled_credit` verebilir.
         items:
           type: array
           description: Bu işlemde kaydedilen para birimi başına bakiye değişiklikleri.
@@ -3664,7 +3746,7 @@ components:
           nullable: true
           additionalProperties:
             type: string
-          description: İşlemle birlikte saklanan anahtar-değer çiftleri (varsa).
+          description: Varsa işlemle birlikte saklanan anahtar-değer çiftleri.
         operation:
           type: string
           nullable: true
@@ -3680,11 +3762,11 @@ components:
             - migration
             - adjustment
           description: |
-            İşlemin ne anlama geldiği. Adapty bunu kendi işlemlerinde otomatik olarak belirler: `store_purchase`, `subscription_renewal` ve `trial_start` için `top_up`, `refund` için `refund`, `expiry` için `expiry` atanır. Bir `dashboard_transaction` söz konusu olduğunda, bir ekip üyesinin Adapty Kontrol Paneli'nde bakiyeyi ayarlarken seçtiği işlemdir. Bir `api_transaction` söz konusu olduğunda ise sizin gönderdiğiniz değerdir; hiçbir değer göndermemişseniz `null` olur.
+            İşlemin ne anlama geldiği. Adapty bunu kendi işlemlerinde otomatik olarak ayarlar: `store_purchase`, `subscription_renewal`, `trial_start` ve `scheduled_credit` işlemleri `top_up`, `refund` işlemi `refund`, `expiry` işlemi ise `expiry` değerini alır. `dashboard_transaction` üzerinde, bir ekip üyesinin Adapty Kontrol Paneli'nde bakiyeyi ayarlarken seçtiği işlemdir. `api_transaction` üzerinde ise gönderdiğiniz değerdir; hiç göndermemişseniz `null` olur.
         feature:
           type: string
           nullable: true
-          description: Coinlerin ne için harcandığı veya ne karşılığında verildiği; sizin gönderdiğiniz değerdir. Adapty tarafından oluşturulan işlemlerde `null` olur.
+          description: Coinlerin ne için harcandığı veya ne için verildiği; sizin gönderdiğiniz değerdir. Adapty tarafından oluşturulan işlemlerde `null` olur.
         customer_placement_id:
           type: string
           nullable: true
@@ -3696,16 +3778,30 @@ components:
         is_sandbox:
           type: boolean
           description: |
-            İşlemin test işlemi olup olmadığı. Adapty tarafından oluşturulan işlemlerde mağaza satın alımının ortamını izler. Bir `api_transaction` söz konusu olduğunda ise sizin gönderdiğiniz değerdir; varsayılan olarak `false` kabul edilir.
+            İşlemin test işlemi olup olmadığı. Adapty tarafından oluşturulan işlemlerde mağaza satın alımının ortamını takip eder. `api_transaction` üzerinde ise gönderdiğiniz değerdir; varsayılan olarak `false` olur.
         store:
           type: string
           nullable: true
           description: |
-            İlgili satın alımın mağazası. Adapty tarafından mağaza olaylarından (satın alma, yenileme, deneme, iade) oluşturulan işlemlerde ve bir satın alma referansıyla gönderilen `api_transaction` işlemlerinde doldurulur.
+            İlgili satın alımın mağazası. Satın alma, yenileme, deneme, iade ve zamanlanmış kredi işlemlerinde ve satın alma referansına sahip bir `api_transaction` üzerinde ayarlanır.
         store_transaction_id:
           type: string
           nullable: true
-          description: İlgili satın alımın mağaza işlem kimliği. `store` ile aynı işlemlerde doldurulur.
+          description: İlgili satın alımın mağaza işlem kimliği. `store` ile aynı işlemlerde ayarlanır. `scheduled_credit` üzerinde, kredi için ödeme yapan ödemenin mağaza işlemidir.
+        slot_index:
+          type: integer
+          nullable: true
+          minimum: 0
+          description: Bir `scheduled_credit` işleminde, abonelik programındaki kredinin ait olduğu aralığın numarası. İlk aralık 0, ikincisi 1 ve bu şekilde devam eder. Top-up, kullanıcının ürünü değiştirdiği aralığın numarasını taşır. Diğer işlemlerde `null` olur.
+        scheduled_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: Bir `scheduled_credit` üzerinde, ilgili aralığın kredisinin UTC olarak ödenmesi gereken zaman. Top-up, kendi aralığının kredisiyle aynı zamana sahiptir. Örneğin mağaza ödemeyi geç bildirdiğinde `created_at` daha sonraki bir zaman olabilir. Diğer işlemlerde `null` olur.
+        is_top_up:
+          type: boolean
+          nullable: true
+          description: Bir `scheduled_credit` üzerinde, top-up için `true`, diğer zamanlanmış krediler için `false` olur. Top-up, kullanıcının programında daha fazla kredi veren bir ürüne geçip değişikliği tek seferinde ödemesi durumunda mevcut aralık için ekstra zamanlanmış kredi sağlar. Diğer işlemlerde `null` olur.
         created_at:
           type: string
           format: date-time
@@ -3731,13 +3827,18 @@ components:
         amount:
           type: integer
           format: int32
-          description: Bakiyeye uygulanan işaretli değişim. Pozitif değer alacak, negatif değer borçtur.
+          description: Bakiyeye uygulanan işaretli değişim. Pozitif bir değer alacak, negatif bir değer borçtur.
         balance_after:
           type: integer
           format: int32
           minimum: 0
           maximum: 2147483647
           description: Bu işlem uygulandıktan sonraki para birimi bakiyesi. 0 ile 2147483647 arasında.
+        expires_at:
+          type: string
+          nullable: true
+          description: Alacak işleminde, alacak tutarının ne zaman sona ereceği (UTC cinsinden). Alacakların hiçbir zaman sona ermediği durumlarda ve borç işlemlerinde `null`.
+          example: 2026-06-19T10:00:00.000000+0000
       required:
         - currency_code
         - amount

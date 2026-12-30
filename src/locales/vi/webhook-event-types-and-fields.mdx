@@ -322,13 +322,13 @@ Trong một A/B test đa placement mà cùng một flow xuất hiện ở nhiề
 
 Trường này là một mảng với một đối tượng cho mỗi loại tiền tệ mà giao dịch mua đã cộng vào. Các đối tượng được sắp xếp theo `currency_code`:
 
-| Field             | Type                  | Description |
+| Trường            | Kiểu                  | Mô tả |
 |:------------------|:----------------------|:------------|
-| **currency_code** | String                | Mã của đơn vị tiền tệ ảo. |
-| **amount**        | Integer               | Lượng tiền tệ được cộng vào từ giao dịch mua. |
-| **expires_at**    | ISO 8601 date or `null` | Thời điểm hết hạn của số dư được cộng, nếu liên kết sản phẩm có bật tính năng [credit expiration](create-virtual-currency#link-products). `null` nếu số dư không hết hạn. |
+| **currency_code** | String                | Mã của loại tiền tệ ảo. |
+| **amount**        | Integer               | Số lượng tiền tệ được cộng vào từ giao dịch mua. |
+| **expires_at**    | ISO 8601 date-time hoặc `null` | Thời điểm theo UTC khi số tiền được cộng [hết hạn](create-virtual-currency#link-products). `null` nếu số tiền không hết hạn. |
 
-Ví dụ, một giao dịch mua nạp 100 coins không có ngày hết hạn và 10 gems hết hạn sau một tháng:
+Ví dụ, một giao dịch mua cộng 100 coin không hết hạn và 10 gem hết hạn sau một tháng:
 
 ```json title="Json" showLineNumbers
 "virtual_currency_credits": [
@@ -337,25 +337,28 @@ Ví dụ, một giao dịch mua nạp 100 coins không có ngày hết hạn và
 ]
 ```
 
-Sự kiện sẽ không bao gồm `virtual_currency_credits` khi giao dịch mua không nạp gì cả. Điều này áp dụng cho:
+Adapty bỏ qua `virtual_currency_credits` khi sự kiện không có credits nào để báo cáo. Điều này bao gồm:
 
 - Các giao dịch mua sản phẩm không được liên kết với tiền tệ ảo.
-- Tất cả các loại sự kiện khác, bao gồm hoàn tiền, `access_level_updated`, `subscription_active` và `trial_active`. Sự kiện hoàn tiền không hiển thị số tín dụng mà Adapty thu hồi lại.
+- Các giao dịch mua gói đăng ký chỉ cấp tín dụng theo [lịch cố định](create-virtual-currency#scheduled-credit), mỗi ngày, tuần hoặc tháng. Adapty cấp các tín dụng này tách biệt với giao dịch mua, dưới dạng các giao dịch riêng.
+- Tất cả các loại sự kiện khác, bao gồm hoàn tiền, `access_level_updated`, `subscription_active` và `trial_active`. Sự kiện hoàn tiền không hiển thị số tín dụng mà Adapty thu hồi.
 - Dữ liệu lịch sử bạn [import](importing-historical-data-to-adapty).
 
-Các giao dịch mua trong sandbox cũng cộng tiền tệ ảo, vì vậy các sự kiện của chúng bao gồm trường này. Để phân biệt chúng, hãy sử dụng `environment`.
+Sandbox purchases follow the same rules. To identify sandbox events, use `environment`.
 
-Adapty gửi `virtual_currency_credits` đến webhook và tới [Amplitude](amplitude), [Mixpanel](mixpanel), [PostHog](posthog), [Braze](braze), và [Branch](branch) dưới dạng mảng. [Adjust](adjust) chỉ chấp nhận giá trị chuỗi, nên Adapty gửi mảng đến Adjust dưới dạng chuỗi JSON. Khi tùy chọn **Add virtual currency credits** được bật, các bản xuất [Amazon S3](s3-exports) và [Google Cloud Storage](google-cloud-storage) sẽ đặt mảng dưới dạng JSON vào cột cuối cùng của file sự kiện. Trong các bản xuất, một giao dịch mua không ghi có gì sẽ nhận `[]`. Các tích hợp khác như Firebase và AppsFlyer có tập tham số cố định và không nhận trường này.
+Adapty cấp mỗi khoản tín dụng theo lịch trình như một giao dịch riêng biệt, theo lịch của gói đăng ký. Vì lý do này, `virtual_currency_credits` không bao giờ bao gồm các khoản tín dụng theo lịch, kể cả khoản đầu tiên được cấp vào lúc thanh toán lần đầu. Adapty không gửi sự kiện nào cho khoản tín dụng theo lịch. Để xem các khoản tín dụng theo lịch, hãy sử dụng [lịch sử giao dịch](api-adapty/operations/listVirtualCurrencyTransactions), [lịch sử sự kiện](virtual-currency-balance#review-balance-changes-in-the-event-history) của hồ sơ người dùng, hoặc xuất dữ liệu tiền tệ ảo sang [Amazon S3](s3-exports#virtual-currency-transactions) hoặc [Google Cloud Storage](google-cloud-storage#virtual-currency-transactions).
+
+Adapty gửi `virtual_currency_credits` đến webhook và đến [Amplitude](amplitude), [Mixpanel](mixpanel), [PostHog](posthog), [Braze](braze), và [Branch](branch) dưới dạng mảng. [Adjust](adjust) chỉ chấp nhận giá trị chuỗi, vì vậy Adapty gửi mảng đến Adjust dưới dạng chuỗi JSON. Khi tùy chọn **Add virtual currency credits** được bật, các bản xuất [Amazon S3](s3-exports) và [Google Cloud Storage](google-cloud-storage) sẽ đặt mảng dưới dạng JSON vào cột cuối cùng của file sự kiện. Trong file sự kiện, một giao dịch mua không có credits nào cần báo cáo sẽ nhận giá trị `[]`. Các tích hợp khác, như Firebase và AppsFlyer, có tập tham số cố định và không nhận trường này.
 
 :::warning
-Đừng tính số dư của người dùng dựa trên các sự kiện này. `virtual_currency_credits` chỉ hiển thị số tiền mà một giao dịch mua đã cộng vào. Các giao dịch khác cũng thay đổi số dư: chi tiêu, hết hạn, và các khoản bạn cấp qua server-side API. Ví dụ: khi một gói đăng ký có credits hết hạn gia hạn, các credits chưa dùng từ kỳ trước sẽ hết hạn trong một giao dịch riêng, và sự kiện gia hạn chỉ hiển thị các credits mới. Để lấy số dư hiện tại, hãy dùng [List virtual currency balances](api-adapty/operations/listVirtualCurrencyBalances).
+Đừng tính số dư của người dùng từ các sự kiện này. Để lấy số dư hiện tại, hãy dùng [List virtual currency balances](api-adapty/operations/listVirtualCurrencyBalances). `virtual_currency_credits` chỉ hiển thị số tiền mà một giao dịch mua đã cộng vào, và các giao dịch khác cũng thay đổi số dư: chi tiêu, hết hạn, cộng có lịch, và các khoản cộng bạn cấp qua server-side API.
 :::
 
-#### Thuộc tính sự kiện thuế và doanh thu bổ sung \{#additional-tax-and-revenue-event-properties\}
+#### Thuộc tính sự kiện bổ sung về thuế và doanh thu \{#additional-tax-and-revenue-event-properties\}
 
 Các thuộc tính sự kiện liên quan đến thuế và doanh thu dưới đây là các trường bổ sung chỉ áp dụng cho một số loại sự kiện nhất định. Điều này có nghĩa là các loại sự kiện được liệt kê bao gồm [Thuộc tính sự kiện cho hầu hết các loại sự kiện](webhook-event-types-and-fields#for-most-event-types), cùng với các trường bổ sung được liệt kê bên dưới.
 
-Các loại sự kiện có thuộc tính sự kiện thuế và doanh thu:
+Các loại sự kiện có thuộc tính sự kiện về thuế và doanh thu:
 
 - `subscription_renewed`
 - `subscription_initial_purchase` (cùng sự kiện với `subscription_started`)
@@ -365,7 +368,7 @@ Các loại sự kiện có thuộc tính sự kiện thuế và doanh thu:
 - `trial_started`
 - `trial_converted`
 
-Khác với các sự kiện khác trong danh sách này, `subscription_refunded` và `non_subscription_purchase_refunded` không báo cáo số tiền đã tính. Các thuộc tính doanh thu của chúng, bao gồm `price_usd` và `price_local`, chứa số tiền hoàn trả (âm).
+Không giống các sự kiện khác trong danh sách này, `subscription_refunded` và `non_subscription_purchase_refunded` không báo cáo số tiền đã tính. Các thuộc tính doanh thu của chúng, bao gồm `price_usd` và `price_local`, chứa số tiền được hoàn trả (âm).
 
 | Field                 | Type  | Description                                                  |
 | :-------------------- | :---- | :----------------------------------------------------------- |

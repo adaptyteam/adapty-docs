@@ -56,16 +56,32 @@ La moneda tiene estos campos:
 | Campo | Valor |
 |---|---|
 | `virtual_currency_id` | El ID de la moneda. Los demás comandos lo reciben como argumento. |
-| `code` | El código que utiliza la API del lado del servidor, el SDK y el filtro de análisis. No se puede modificar. |
+| `code` | El código que utiliza la API del servidor, el SDK y el filtro de análisis. No se puede cambiar. |
 | `name`, `description` | El nombre visible y la descripción opcional. |
 | `products_count` | El número de productos que otorgan la moneda. |
-| `updated_at` | La hora del último cambio, en milisegundos. Envíalo en `--expected-updated-at`, tal como se describe en [Protección contra pérdida de cambios](#protection-against-lost-changes). |
-| `mappings` | Solo en `get`: los productos que otorgan la moneda, con los créditos de cada producto. |
+| `updated_at` | La hora del último cambio, en milisegundos. Envíalo en `--expected-updated-at`, tal como se describe en [Protección contra cambios perdidos](#protection-against-lost-changes). |
+| `mappings` | Solo en los detalles de una moneda concreta, como la salida de `get` y `mappings upsert`: los productos que otorgan la moneda, con las reglas de concesión de cada producto. |
 
-Un mapeo establece cuántos créditos otorga un producto:
+Un mapeo define cómo un producto otorga créditos, con una lista de reglas de concesión en su campo `rules`. Cada regla tiene un disparador, una cantidad y una caducidad opcional. Una regla guardada también tiene un ID, en su campo `id`:
 
-- **`one-time`**: `credit_per_purchase` créditos por cada compra del producto.
-- **`subscription`**: `credit_per_cycle` créditos por cada período pagado. `expiring: true` hace que los créditos de un período expiren cuando la suscripción se renueva o termina. `credit_on_trial_start` otorga los créditos al inicio de una prueba, o `null` si no se desea ninguno.
+| `trigger` | Tipo de producto | Cantidad y vencimiento | Tipos de `expires` permitidos |
+|---|---|---|---|
+| `purchase` | `one-time` | `amount` créditos por cada compra. | `duration` |
+| `purchase_or_renewal` | `subscription` | `amount` créditos por cada período pagado. | `period_end` |
+| `free_period_start` | `subscription` | `amount` créditos al inicio de cada período gratuito. | `period_end` |
+| `schedule` | `subscription` | En `credit_schedule`: `amount` créditos cada `interval` (`day`, `week` o `month`), mientras el usuario siga pagando la suscripción, y el `expires` opcional. `stopped: true` en la regla detiene los créditos posteriores. | `intervals` |
+
+Una regla sin el campo `expires` otorga créditos que nunca caducan. El campo `expires` acepta uno de los siguientes tipos:
+
+- `{"type": "duration", "value": "P12M"}`: Los créditos caducan tras una duración ISO 8601 en años, meses, semanas o días completos, contados desde la compra.
+- `{"type": "period_end"}`: Los créditos caducan al final del período de pago o prueba gratuita que los otorgó.
+- `{"type": "intervals", "value": 4}`: Los créditos caducan 4 intervalos después de su fecha programada.
+
+Adapty rechaza un tipo de expiración que el trigger de la regla no admite, una expiración de tipo `intervals` que cae después del año 9999, y una regla `schedule` con un intervalo más largo que el período de facturación del producto.
+
+Una asignación puede tener más de una regla con el mismo trigger. Los créditos de esas reglas se acumulan. Las reglas con el mismo trigger, salvo las reglas `schedule`, deben tener la misma fecha de expiración: Adapty rechaza una asignación con dos reglas `purchase_or_renewal` donde una expira en `period_end` y la otra nunca expira. Para créditos que expiran de forma diferente, añade una regla `schedule` a una suscripción, o concédelos en otra moneda para un producto de compra única. Para cada intervalo, una asignación puede tener una regla `schedule` que no esté detenida.
+
+Los campos `credit_per_purchase`, `credit_per_cycle`, `expiring` y `credit_on_trial_start` están obsoletos: usa el campo `rules`. Una lectura rellena cada uno de ellos con la parte de las reglas que puede mostrar: `credit_per_purchase` muestra el importe de una regla `purchase`, pero no su fecha de expiración. Cuando un campo no puede mostrar las reglas, por ejemplo en un mapping con una regla `schedule`, la lectura devuelve `null`. Un elemento devuelve el campo `rules` o los campos obsoletos, nunca ambos. En `mappings upsert`, un elemento con los campos `subscription` obsoletos también incluye el campo `credit_on_trial_start`, con valor `null` si no aplica.
 
 Una asignación otorga créditos a partir de la siguiente compra o renovación de su producto, tanto en producción como en sandbox. Los suscriptores actuales los recibirán en su próxima renovación. Para dar créditos a usuarios existentes de inmediato, [otorga un saldo](grant-initial-balance) a través de la API del lado del servidor. Para saber qué hace cada configuración, consulta [Crear una moneda virtual](create-virtual-currency#link-products).
 
@@ -80,30 +96,34 @@ adapty virtual-currencies create --app <app-id> --code GEMS --name "Gems" \
   --description "Spent on hints" --file mappings.json
 ```
 
-`--code` acepta letras, dígitos y `_`, hasta 32 caracteres, y debe ser único en la app. La CLI conserva las mayúsculas tal como las escribes, a diferencia del dashboard, que convierte los códigos a mayúsculas: `gems` y `GEMS` son dos códigos distintos. Para que coincidan con las monedas que crees en el dashboard, usa mayúsculas. La API server-side y los filtros de transacciones y analíticas requieren el código en el mismo formato de mayúsculas. `--name` acepta hasta 64 caracteres, y `--description` hasta 256. `--file` es opcional: sin él, la moneda no tendrá mappings.
+`--code` acepta letras, dígitos y `_`, hasta 32 caracteres, y debe ser único en la app. La CLI conserva las mayúsculas tal como las escribes, a diferencia del dashboard, que convierte los códigos a mayúsculas: `gems` y `GEMS` son dos códigos distintos. Para que coincidan con las monedas que creas en el dashboard, usa mayúsculas. La API del lado del servidor y los filtros de transacciones y analíticas necesitan el código en el mismo formato de mayúsculas. `--name` acepta hasta 64 caracteres y `--description` hasta 256. `--file` es opcional: sin él, la moneda no tendrá mappings.
 
-El archivo de mappings es una lista JSON. Cada elemento es un mapping completo:
+El archivo de asignaciones es una lista JSON. Cada elemento es una asignación completa con todas sus reglas:
 
 ```json title="mappings.json"
 [
   {
     "product_id": "<one-time-product-id>",
     "product_type": "one-time",
-    "credit_per_purchase": 100
+    "rules": [
+      { "trigger": "purchase", "amount": 100, "expires": { "type": "duration", "value": "P12M" } }
+    ]
   },
   {
-    "product_id": "<subscription-product-id>",
+    "product_id": "<monthly-subscription-product-id>",
     "product_type": "subscription",
-    "credit_per_cycle": 500,
-    "expiring": true,
-    "credit_on_trial_start": 50
+    "rules": [
+      { "trigger": "purchase_or_renewal", "amount": 500, "expires": { "type": "period_end" } },
+      { "trigger": "schedule", "credit_schedule": { "interval": "week", "amount": 20 } },
+      { "trigger": "free_period_start", "amount": 50 }
+    ]
   }
 ]
 ```
 
-En `create`, puedes omitir `credit_on_trial_start`: en ese caso, el período de prueba no otorgará créditos. La CLI valida el archivo antes de enviarlo. Si el archivo no es una lista JSON con al menos un elemento, la CLI termina con el código 2.
+Una regla nueva no tiene campo `id`. Para modificar una regla guardada, copia su valor `id` de la salida de `get`. Si el archivo no contiene una lista JSON no vacía de objetos de mapeo, la CLI termina con código 2 antes de enviar ninguna solicitud.
 
-Antes de crear la moneda, el CLI muestra el código, los productos mapeados y el aviso de que no se puede eliminar la moneda ni cambiar su código. Luego solicita confirmación, tal como se describe en [Confirmación en scripts y agentes](#confirmation-in-scripts-and-agents).
+Antes de crear la moneda, la CLI muestra el código, los productos mapeados y que no se puede eliminar la moneda ni cambiar su código. Luego solicita confirmación, tal como se describe en [Confirmación en scripts y agentes](#confirmation-in-scripts-and-agents).
 
 ## Cambiar el nombre o la descripción \{#change-the-name-or-the-description\}
 
@@ -115,18 +135,22 @@ Indica al menos uno de `--name`, `--description` y `--clear-description`. Los va
 
 `update` no pide confirmación, ya que una segunda actualización lo revierte.
 
-## Agregar o cambiar asignaciones \{#add-or-change-mappings\}
+## Agregar o cambiar mappings \{#add-or-change-mappings\}
 
 ```bash
 adapty virtual-currencies mappings upsert <currency-id> --app <app-id> --file mappings.json
 ```
 
-El archivo tiene el formato de [crear archivo](#create-a-currency), con 1 a 200 elementos. Una divisa tiene como máximo 200 mapeos en total. Cada elemento reemplaza el mapeo de su producto o añade un mapeo para un producto que no tiene ninguno. Incluye todos los campos de cada elemento, incluido `credit_on_trial_start` (`null` si no aplica). Adapty no fusiona un elemento con el mapeo actual: rechaza un elemento con un campo ausente o desconocido con código de salida 4, y nada cambia. Un mapeo que no aparezca en el archivo permanece tal como está. `mappings upsert` nunca elimina un mapeo.
+El comando añade al currency cada mapping del archivo. Si un producto ya tiene un mapping guardado, el del archivo lo reemplaza junto con todas sus reglas. El archivo tiene el mismo formato que el [archivo de mappings de `create`](#create-a-currency), con entre 1 y 200 mappings. Un currency puede tener hasta 200 mappings en total.
 
-Antes de enviar el cambio, el CLI lee la moneda y muestra cada producto que cambia:
+En el campo `rules` de un mapping, incluye todas las reglas que el producto debe conservar y asigna a cada regla guardada el valor `id` que aparece en la salida de `get`. Adapty elimina cualquier regla guardada que no figure en la lista. Para crear el archivo, copia los campos `product_id`, `product_type` y `rules` de la salida de `get`, sin los campos obsoletos. Un producto que no aparezca en el archivo conserva su mapping. Si un mapping tiene un campo que falta o es desconocido, la CLI termina con el código 4 y Adapty no guarda ningún cambio.
 
-- Un mapeo nuevo: `new` y sus créditos.
-- Un mapeo modificado: los créditos antes y después, por ejemplo `30 → 50` para cada compra o cada período. Un cambio de `expiring` o `credit_on_trial_start` también muestra su valor antes y después. El `product_type` de un elemento debe coincidir con el tipo de su producto: Adapty rechaza un mapeo cuyo `product_type` cambia, con código de salida 4.
+Antes de enviar el cambio, la CLI lee la moneda y muestra cada producto que cambia:
+
+- Para un mapeo nuevo, la CLI muestra `new` y resume sus reglas.
+- Para un mapeo modificado, la CLI resume las reglas antes y después del cambio. Para un archivo que usa los campos obsoletos, la CLI muestra el importe del crédito y los cambios en esos campos.
+
+El valor de `product_type` de cada mapeo debe coincidir con el producto. Si cambias el valor de `product_type` de un mapeo guardado, Adapty rechaza la solicitud y la CLI termina con el código 4.
 
 ## Eliminar un mapeo \{#remove-a-mapping\}
 
@@ -134,7 +158,7 @@ Antes de enviar el cambio, el CLI lee la moneda y muestra cada producto que camb
 adapty virtual-currencies mappings delete <currency-id> --app <app-id> --product <product-id>
 ```
 
-Tras la eliminación, las compras del producto no otorgan créditos de esta moneda y Adapty no registra ninguna transacción para ellas. Los créditos que el producto ya haya otorgado permanecen en los saldos de tus usuarios. Si el producto no tiene ningún mapeo, Adapty responde con un error 404 y el código de salida 4.
+Tras la eliminación, las compras y renovaciones del producto no otorgan créditos de esta moneda. Adapty sigue otorgando los [créditos programados del período de pago actual](create-virtual-currency#change-or-stop-a-scheduled-credit-rule), hasta que ese período finalice. Los créditos que el producto ya haya otorgado permanecen en los saldos de tus usuarios. Si el producto no tiene ningún mapeo, Adapty responde con un error 404 y el código de salida 4.
 
 ## Leer transacciones de crédito \{#read-credit-transactions\}
 
@@ -147,13 +171,15 @@ adapty virtual-currencies transactions list --app <app-id> \
 
 El período es obligatorio, con un máximo de 366 días, ambos incluidos. Los días corresponden a la zona horaria indicada en `--timezone`, un nombre de zona horaria IANA, o a la zona horaria de la app si no se especifica. Filtra las transacciones con `--currency-code`, `--operation`, `--feature`, y `--sandbox` o `--no-sandbox`. Para los valores de operación, consulta [Operación](virtual-currencies#operation).
 
-Para leer las transacciones de un usuario, identifícalo con el ID de perfil de Adapty en `--profile` o con tu propio ID de usuario en `--customer-user-id`, pero no ambos:
+Adapty registra cada [crédito programado](create-virtual-currency#scheduled-credit) como una transacción con el tipo `scheduled_credit`. La transacción muestra el número del intervalo al que corresponde el crédito, dentro del cronograma de la suscripción: 0 para el primer intervalo, 1 para el segundo, y así sucesivamente.
+
+Para consultar las transacciones de un usuario, identifícalo con el ID de perfil de Adapty en `--profile` o con tu propio ID de usuario en `--customer-user-id`, pero no con ambos a la vez:
 
 ```bash
 adapty virtual-currencies profiles transactions list --app <app-id> --customer-user-id <user-id>
 ```
 
-El período de las transacciones de un usuario es opcional. Sin él, la CLI lee todo el historial del usuario. Admite los mismos filtros y `--timezone`.
+El período de las transacciones de un usuario es opcional. Sin él, el CLI lee todo el historial del usuario. Acepta los mismos filtros y `--timezone`.
 
 Las transacciones aparecen de más reciente a más antigua, una página por cada comando. Una página tiene 20 transacciones por defecto, y `--page-size` permite entre 1 y 100. Cuando el período contiene más transacciones, la tabla termina con `More rows:` y el comando para la página siguiente: los mismos flags y `--cursor` con el cursor de esta página. Ejecuta la página siguiente con el mismo período, filtros y zona horaria. Un cursor con otros filtros falla con el error `cursor_filters_mismatch`. Con `--json`, la salida es la respuesta de Adapty tal cual, `data` y `meta`, y el cursor es `meta.pagination.next_cursor`.
 
@@ -273,20 +299,39 @@ Con `--json`, el error proporciona el `error_code`:
 
 | `error_code` | Causa | Qué hacer |
 |---|---|---|
-| `virtual_currency_conflict` | La moneda cambió después de la lectura cuyo `updated_at` envió la escritura. No cambió nada. | Lee la moneda con `get` y decide de nuevo. |
-| `invalid_date_range` | El período de `transactions list` es mayor de 366 días, o el período de una lista de transacciones termina antes de que empiece. | Usa un período más corto, o indica un `--date-from` que no sea posterior a `--date-to`. |
-| `cursor_filters_mismatch` | El cursor pertenece a una página con otro período, otros filtros u otra zona horaria. | Ejecuta la página siguiente con los mismos flags que la primera página. |
+| `virtual_currency_conflict` | La moneda cambió después de la lectura cuyo `updated_at` envió la escritura. No hubo cambios. | Lee la moneda con `get` y decide de nuevo. |
+| `mapping_rules_not_expressible` | El elemento tiene campos obsoletos y el mapeo guardado tiene reglas que esos campos no pueden expresar, como una regla `schedule`. No hubo cambios. | Lee la moneda con `get` y envía el elemento con `rules`. |
+| `schedule_interval_longer_than_billing_period` | El `interval` de una regla `schedule` es mayor que el período de facturación del producto, por ejemplo `month` para una suscripción semanal. No hubo cambios. | Usa un `interval` más corto. |
+| `invalid_date_range` | El período de `transactions list` supera los 366 días, o el período de una lista de transacciones termina antes de que empiece. | Usa un período más corto, o proporciona un `--date-from` que no sea posterior a `--date-to`. |
+| `cursor_filters_mismatch` | El cursor pertenece a una página con otro período, otros filtros u otra zona horaria. | Ejecuta la siguiente página con los mismos flags que la primera. |
 | `invalid_cursor` | El valor de `--cursor` no es un cursor de Adapty. | Copia el cursor de la línea `More rows:` o de `meta.pagination.next_cursor`. |
-| `profile_does_not_exist` | La app no tiene ningún usuario con este ID de perfil o ID de usuario cliente. No es posible encontrar un usuario eliminado por el ID de usuario cliente. | Asegúrate de que el ID es correcto. Para leer las transacciones o los saldos de un usuario eliminado, usa `--profile`. |
-| `profile_not_found` | `profiles transactions create` no encontró ningún usuario de la app con el ID indicado en `--profile`, o el usuario está eliminado. No cambió nada. | Asegúrate de que el ID es correcto y de que el usuario pertenece a la app indicada en `--app`. El saldo de un usuario eliminado no se puede corregir. |
-| `insufficient_balance` | El débito es mayor que los créditos que el usuario puede gastar ahora. El error indica esa cantidad. No cambió nada. | Lee los saldos con `profiles balances get` y debita como máximo los créditos `available`. |
-| `balance_overflow` | El crédito hace que el saldo supere el saldo máximo que Adapty puede guardar. No cambió nada. | Acredita una cantidad menor. |
-| `unknown_currency` | La app no tiene ninguna moneda con el código indicado en `--currency-code`. El código distingue entre mayúsculas y minúsculas. No cambió nada. | Busca el código con `list` e indícalo con el mismo uso de mayúsculas. |
-| `idempotency_in_flight` | Adapty no ha terminado la primera corrección con la misma clave de idempotencia. Este comando no cambió nada, pero la primera corrección todavía puede guardarse. | Espera unos segundos y ejecuta el mismo comando de nuevo con el mismo `--idempotency-key`. Si obtienes este error 3 veces, lee las transacciones del usuario con `profiles transactions list` antes de decidir. |
-| `idempotency_key_invalid` | El valor de `--idempotency-key` no es un UUID v4. No cambió nada. | Indica un UUID v4 o elimina el flag. |
-| `throttled` | Más de 2 llamadas de la misma transacción o lectura de saldo en un segundo para la misma app. | Espera y ejecuta el comando de nuevo. La CLI espera y reintenta una lectura hasta 3 veces. |
+| `profile_does_not_exist` | La app no tiene ningún usuario con este ID de perfil o ID de usuario cliente. Un usuario eliminado no se puede encontrar por el ID de usuario cliente. | Asegúrate de que el ID sea correcto. Para leer las transacciones o saldos de un usuario eliminado, usa `--profile`. |
+| `profile_not_found` | `profiles transactions create` no encontró ningún usuario de la app con el ID en `--profile`, o el usuario está eliminado. No hubo cambios. | Asegúrate de que el ID sea correcto y de que el usuario pertenezca a la app en `--app`. El saldo de un usuario eliminado no se puede corregir. |
+| `insufficient_balance` | El débito es mayor que los créditos que el usuario puede gastar ahora. El error indica esa cantidad. No hubo cambios. | Lee los saldos con `profiles balances get` y debita como máximo los créditos `available`. |
+| `balance_overflow` | El crédito hace que el saldo supere el mayor saldo que Adapty puede guardar. No hubo cambios. | Acredita una cantidad menor. |
+| `unknown_currency` | La app no tiene ninguna moneda con el código indicado en `--currency-code`. El código distingue entre mayúsculas y minúsculas. No hubo cambios. | Encuentra el código con `list` y escríbelo con el mismo uso de mayúsculas. |
+| `idempotency_in_flight` | Adapty no ha terminado la primera corrección con la misma clave de idempotencia. Este comando no cambió nada, pero la primera corrección puede seguir guardándose. | Espera unos segundos y vuelve a ejecutar el mismo comando con el mismo `--idempotency-key`. Si recibes este error 3 veces, lee las transacciones del usuario con `profiles transactions list` antes de decidir. |
+| `idempotency_key_invalid` | El valor de `--idempotency-key` no es un UUID v4. No hubo cambios. | Proporciona un UUID v4 o elimina el flag. |
+| `throttled` | Más de 2 llamadas de la misma transacción o lectura de saldo en un segundo para la misma app. | Espera y vuelve a ejecutar el comando. La CLI espera y reintenta una lectura hasta 3 veces. |
 
-Adapty también rechaza una 21ª moneda en una app y un código que la app ya usa, con el código de salida 4. En `profiles transactions create`, Adapty rechaza un importe fuera del rango de 1 a 2147483647, y una operación que no coincide con la dirección, con el código de salida 4. El error indica el campo.
+Adapty rechaza una regla de concesión que no cumple los [límites de un mapping](#list-and-read-currencies) con el estado HTTP 400 y el código de salida 4, y no se realiza ningún cambio. El error indica cada campo rechazado. Por ejemplo, en `mappings upsert`, el campo `upsert.0.subscription.rules.1.expires` es el campo `expires` de la segunda regla del primer elemento, un producto `subscription`. En `create`, el campo comienza con `mappings`. Con `--json`, lee el campo `error_code` para conocer el motivo y muestra el mensaje de cada campo:
+
+| `error_code` | Causa | Qué hacer |
+|---|---|---|
+| `mapping_requires_rules` | El campo `rules` del elemento es una lista vacía. | Envía al menos una regla o deja fuera el elemento. |
+| `trigger_not_allowed` | El valor `trigger` de una regla no encaja con el tipo de producto; por ejemplo, una regla `purchase` en una suscripción, o una regla `schedule` en un producto de compra única. | Usa el trigger `purchase` para un producto de compra única, y `purchase_or_renewal`, `free_period_start` o `schedule` para una suscripción. |
+| `duplicate_rule_id` | Dos reglas del elemento tienen el mismo valor `id`. | Asigna a cada regla su propio valor `id`, o deja fuera el campo `id` de una regla nueva. |
+| `duplicate_schedule_interval` | Dos reglas `schedule` que no están detenidas tienen el mismo valor `interval`. | Mantén una sola regla `schedule` para cada intervalo, o detén una de ellas. |
+| `rule_expires_conflict` | Las reglas con el mismo trigger, excepto las reglas `schedule`, tienen valores `expires` distintos. | Asigna a estas reglas el mismo valor `expires`. Para los créditos que caducan de otra forma, añade una regla `schedule` a una suscripción, o concédelos en otra moneda para un producto de compra única. |
+| `invalid_mapping_shape` | El elemento tiene el campo `rules` junto con un campo obsoleto (`credit_per_purchase`, `credit_per_cycle`, `expiring` o `credit_on_trial_start`), o no tiene ni el campo `rules` ni los campos obsoletos correspondientes a su tipo de producto. | Envía el campo `rules` o los campos obsoletos, pero no ambos. |
+| `invalid_rule_shape` | Una regla tiene campos incorrectos para su trigger: una regla `schedule` sin el campo `credit_schedule`, o con `amount` o `expires` fuera de él; una regla con otro trigger, sin el campo `amount` o con el campo `credit_schedule`; o el campo `stopped` en una regla que no sea `schedule`. | Usa los campos del trigger, tal como se indica en [el archivo de mappings](#add-or-change-mappings). |
+| `expires_type_not_allowed` | El trigger de la regla no admite el tipo de caducidad indicado. Por ejemplo, una regla `purchase_or_renewal` no admite una caducidad de tipo `duration`. | Deja fuera el campo `expires`, o usa un tipo que [el trigger admita](#list-and-read-currencies). |
+| `invalid_expires_value` | El valor de la caducidad no encaja con su tipo; por ejemplo, una duración de cero, una caducidad `period_end` con un `value` que no es `null`, un número de intervalos inferior a 1, o una caducidad posterior al año 9999. | Proporciona un valor que el tipo admita. |
+| `reserved_key` | Una regla tiene una clave que Adapty no admite: `amount_overrides` o `ends` en el campo `credit_schedule`. | Deja fuera la clave. |
+
+Si un archivo tiene más de un campo rechazado, el error enumera cada campo y el `error_code` es el código del primer rechazo. Un rechazo de otro tipo, como un tipo incorrecto, una clave o trigger desconocidos, o una clave faltante, tiene el valor `base_error` en `error_code`.
+
+Adapty también rechaza una 21.ª moneda en una app y un código que la app ya usa, con el código de salida 4. En `profiles transactions create`, Adapty rechaza un importe fuera del rango de 1 a 2147483647, y una operación que no coincide con la dirección, con el código de salida 4. El error indica el campo.
 
 ### Si el resultado de una escritura es desconocido \{#if-the-result-of-a-write-is-unknown\}
 

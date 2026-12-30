@@ -322,13 +322,13 @@ En una prueba A/B entre placements donde el mismo flow aparece en más de una va
 
 El campo es un array con un objeto por cada moneda que la compra acreditó. Los objetos están ordenados por `currency_code`:
 
-| Campo             | Tipo                  | Descripción |
+| Field             | Type                  | Description |
 |:------------------|:----------------------|:------------|
 | **currency_code** | String                | Código de la moneda virtual. |
 | **amount**        | Integer               | Cantidad de moneda virtual acreditada por la compra. |
-| **expires_at**    | ISO 8601 date o `null` | Cuándo vence el importe acreditado, si el enlace del producto tiene activada la [expiración de créditos](create-virtual-currency#link-products). `null` si los créditos no vencen. |
+| **expires_at**    | ISO 8601 date-time o `null` | Hora en UTC en la que caduca el importe acreditado [expira](create-virtual-currency#link-products). `null` si los créditos no caducan. |
 
-Por ejemplo, una compra que acredita 100 monedas que no caducan y 10 gemas que caducan en un mes:
+Por ejemplo, una compra que acredita 100 monedas sin fecha de caducidad y 10 gemas que caducan en un mes:
 
 ```json title="Json" showLineNumbers
 "virtual_currency_credits": [
@@ -337,25 +337,28 @@ Por ejemplo, una compra que acredita 100 monedas que no caducan y 10 gemas que c
 ]
 ```
 
-El evento no incluye `virtual_currency_credits` cuando la compra no acreditó nada. Esto aplica a:
+Adapty omite `virtual_currency_credits` cuando el evento no tiene créditos que reportar. Esto incluye:
 
 - Compras de productos que no están vinculados a una moneda virtual.
+- Compras de suscripciones que otorgan créditos solo según un [calendario fijo](create-virtual-currency#scheduled-credit), cada día, semana o mes. Adapty otorga estos créditos de forma independiente a la compra, como transacciones propias.
 - Todos los demás tipos de eventos, incluidos reembolsos, `access_level_updated`, `subscription_active` y `trial_active`. Un evento de reembolso no muestra los créditos que Adapty recupera.
-- Datos históricos que [importes](importing-historical-data-to-adapty).
+- Los datos históricos que [importas](importing-historical-data-to-adapty).
 
-Las compras en sandbox también acreditan moneda virtual, por lo que sus eventos incluyen el campo. Para distinguirlas, usa `environment`.
+Las compras en sandbox siguen las mismas reglas. Para identificar eventos de sandbox, usa `environment`.
 
-Adapty envía `virtual_currency_credits` al webhook y a [Amplitude](amplitude), [Mixpanel](mixpanel), [PostHog](posthog), [Braze](braze) y [Branch](branch) como un array. [Adjust](adjust) solo acepta valores de tipo string, por lo que Adapty envía el array a Adjust como una cadena JSON. Cuando la opción **Add virtual currency credits** está activada, las exportaciones de [Amazon S3](s3-exports) y [Google Cloud Storage](google-cloud-storage) incluyen el array como JSON en la última columna del archivo de eventos. En las exportaciones, una compra que no acreditó nada aparece como `[]`. Otras integraciones, como Firebase y AppsFlyer, tienen un conjunto fijo de parámetros y no reciben este campo.
+Adapty otorga cada crédito programado como una transacción separada, según el calendario de la suscripción. Por este motivo, `virtual_currency_credits` nunca incluye créditos programados, ni siquiera el primero, que llega con el primer pago. Adapty no envía ningún evento para un crédito programado. Para consultar los créditos programados, utiliza el [historial de transacciones](api-adapty/operations/listVirtualCurrencyTransactions), el [historial de eventos](virtual-currency-balance#review-balance-changes-in-the-event-history) del perfil, o la exportación de moneda virtual a [Amazon S3](s3-exports#virtual-currency-transactions) o [Google Cloud Storage](google-cloud-storage#virtual-currency-transactions).
+
+Adapty envía `virtual_currency_credits` al webhook y a [Amplitude](amplitude), [Mixpanel](mixpanel), [PostHog](posthog), [Braze](braze) y [Branch](branch) como un array. [Adjust](adjust) solo acepta valores de tipo string, por lo que Adapty envía el array a Adjust como una cadena JSON. Cuando la opción **Add virtual currency credits** está activada, las exportaciones de [Amazon S3](s3-exports) y [Google Cloud Storage](google-cloud-storage) incluyen el array como JSON en la última columna del archivo de eventos. En el archivo de eventos, una compra sin créditos reportables muestra `[]`. Otras integraciones, como Firebase y AppsFlyer, tienen un conjunto fijo de parámetros y no reciben el campo.
 
 :::warning
-No calcules el saldo de un usuario a partir de estos eventos. `virtual_currency_credits` solo muestra lo que acreditó una compra. Otras transacciones también modifican el saldo: gastos, vencimientos y créditos que otorgues a través de la API del servidor. Por ejemplo, cuando se renueva una suscripción con créditos que vencen, los créditos no utilizados del período anterior vencen en una transacción separada, y el evento de renovación solo muestra los nuevos créditos. Para obtener el saldo actual, usa [List virtual currency balances](api-adapty/operations/listVirtualCurrencyBalances).
+No calcules el saldo de un usuario a partir de estos eventos. Para obtener el saldo actual, usa [List virtual currency balances](api-adapty/operations/listVirtualCurrencyBalances). `virtual_currency_credits` solo muestra lo que acreditó una compra; otras transacciones también modifican el saldo: gastos, vencimientos, créditos programados y créditos que otorgas a través de la API del servidor.
 :::
 
-#### Propiedades adicionales de impuestos e ingresos en eventos \{#additional-tax-and-revenue-event-properties\}
+#### Propiedades adicionales de eventos de impuestos e ingresos \{#additional-tax-and-revenue-event-properties\}
 
-Las propiedades de evento relacionadas con impuestos e ingresos que se muestran a continuación son campos adicionales que solo aplican a ciertos tipos de eventos. Esto significa que los tipos de eventos indicados incluyen las [Propiedades de evento para la mayoría de los tipos de eventos](webhook-event-types-and-fields#for-most-event-types), junto con los campos extra que se listan a continuación.
+Las propiedades de evento relacionadas con impuestos e ingresos que se muestran a continuación son campos adicionales que aplican únicamente a ciertos tipos de evento. Esto significa que los tipos de evento listados incluyen las [propiedades de evento para la mayoría de los tipos de evento](webhook-event-types-and-fields#for-most-event-types), junto con los campos adicionales que se detallan a continuación.
 
-Tipos de eventos que tienen las propiedades de impuestos e ingresos:
+Tipos de evento que tienen las propiedades de evento de impuestos e ingresos:
 
 - `subscription_renewed`
 - `subscription_initial_purchase` (mismo evento que `subscription_started`)
@@ -365,7 +368,7 @@ Tipos de eventos que tienen las propiedades de impuestos e ingresos:
 - `trial_started`
 - `trial_converted`
 
-A diferencia del resto de eventos de esta lista, `subscription_refunded` y `non_subscription_purchase_refunded` no informan el importe cobrado. Sus propiedades de ingresos, incluidas `price_usd` y `price_local`, contienen el importe reembolsado (en negativo).
+A diferencia del resto de eventos de esta lista, `subscription_refunded` y `non_subscription_purchase_refunded` no reportan el importe cobrado. Sus propiedades de ingresos, incluidas `price_usd` y `price_local`, contienen el importe reembolsado (negativo).
 
 | Campo                 | Tipo  | Descripción                                                  |
 | :-------------------- | :---- | :----------------------------------------------------------- |

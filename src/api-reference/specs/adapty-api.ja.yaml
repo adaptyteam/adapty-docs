@@ -1382,15 +1382,15 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
   /api/v2/server-side-api/vc/transactions/:
     post:
-      summary: バーチャル通貨トランザクションの作成
+      summary: 仮想通貨トランザクションを作成する
       description: |
-        1回のアトミックなトランザクションで、プロファイルに対して1つ以上のバーチャル通貨をクレジットまたはデビットします。クレジット（付与）には正の `amount`、デビット（消費）には負の `amount` を使用してください。すべてのアイテムは一括で適用されます。いずれかのアイテムが失敗した場合、一切適用されません。
+        1回のアトミックトランザクションで、プロファイルに対して1つ以上の仮想通貨をクレジットまたはデビットします。クレジット（付与）には正の `amount` を、デビット（消費）には負の `amount` を使用します。すべての項目は一括で適用されます。いずれかの項目が失敗した場合、何も適用されません。
 
         残高は0から2147483647（符号付き32ビット整数の最大値）の範囲で設定できます。残高が2147483647を超えるクレジットは `balance_overflow` で失敗します。
 
-        1リクエストにつき、各通貨コードは1回のみ使用できます。このエンドポイントを通じたクレジットは、常に有効期限なしの残高を作成します。
+        各通貨コードはリクエストごとに1回のみ使用できます。項目のクレジットに有効期限を設定するには、その項目に `expires` を追加し、特定の日時または30日などの期間を指定します。クレジットが期限切れになると、ユーザーは残りのクレジットを消費できなくなり、Adaptyはそれらを `balance` から削除します。
 
-        バーチャル通貨アナリティクスでトランザクションを活用するには、`operation` と `feature` でラベルを付けてください。すべてのラベルフィールドはオプションです。`items` と `metadata` のみのリクエストは `operation: null` で保存されます。
+        仮想通貨アナリティクスでトランザクションを活用するには、`operation` と `feature` でラベルを付けます。すべてのラベルフィールドはオプションです。`items` と `metadata` のみのリクエストは `operation: null` として保存されます。
       operationId: createVirtualCurrencyTransaction
       tags:
         - Virtual Currency
@@ -1402,13 +1402,13 @@ paths:
           required: false
           schema:
             type: string
-          description: お客様のシステムにおける顧客の一意のIDです。`adapty-customer-user-id` または `adapty-profile-id` のいずれかが必須です。
+          description: お客様のシステムにおける顧客の一意のID。`adapty-customer-user-id` または `adapty-profile-id` のいずれかが必須です。
         - name: adapty-profile-id
           in: header
           required: false
           schema:
             type: string
-          description: お客様のシステムにおけるプロファイルの一意のIDです。匿名プロファイルを扱う場合に最適です。`adapty-customer-user-id` または `adapty-profile-id` のいずれかが必須です。
+          description: お客様のシステムにおけるプロファイルの一意のID。匿名プロファイルを扱う場合に最適な選択肢です。`adapty-customer-user-id` または `adapty-profile-id` のいずれかが必須です。
         - name: Idempotency-Key
           in: header
           required: false
@@ -1416,9 +1416,9 @@ paths:
             type: string
             format: uuid
           description: |
-            オプション。新規トランザクションの場合、UUID v4を生成して `Idempotency-Key` に送信してください。キーと最初のリクエストの時刻を保存してください。新しいキーまたは期限切れのキーは、2回目のクレジットまたはデビットを引き起こす可能性があります。
+            オプション。新しいトランザクションの場合、UUID v4を生成して `Idempotency-Key` に送信します。キーと最初のリクエストの時刻を保存してください。新しいキーまたは期限切れのキーは、2回目のクレジットまたはデビットを引き起こす可能性があります。
 
-            Adaptyは最大1時間、成功した結果を保存します。最初のリクエストから1時間以内に再試行する場合は、同一アプリの同一プロファイルに対して同じキーとリクエストボディを送信してください。保存済みの結果は、残高変更なしでHTTP 201を返します。Adaptyがキーを保持しているが結果がない場合、再試行は [HTTP 409 `idempotency_in_flight`](/docs/ss-409#idempotency_in_flight) を返します。
+            Adaptyは成功した結果を最大1時間保存します。最初のリクエストから1時間以内に再試行する場合は、同じアプリ内の同じプロファイルに対して、同じキーとリクエストボディを送信してください。保存された結果は、残高を変更せずにHTTP 201を返します。Adaptyがキーを持っているが結果がない場合、再試行は [HTTP 409 `idempotency_in_flight`](/docs/ss-409#idempotency_in_flight) を返します。
       requestBody:
         required: true
         content:
@@ -1427,7 +1427,7 @@ paths:
               $ref: '#/components/schemas/VirtualCurrencyTransactionRequest'
             examples:
               debit:
-                summary: 1つの通貨をフィーチャーで消費（デビット）する
+                summary: 機能に対して1つの通貨を消費（デビット）する
                 value:
                   items:
                     - currency_code: COINS
@@ -1437,15 +1437,38 @@ paths:
                   customer_placement_id: level-complete
                   reference_id: session_7781
               credit:
-                summary: 1つの通貨をボーナスとして付与（クレジット）する
+                summary: ボーナスとして1つの通貨を付与（クレジット）する
                 value:
                   items:
                     - currency_code: COINS
                       amount: 500
                   operation: reward
                   feature: welcome
+              credit_with_expiry:
+                summary: 特定の日付に有効期限が切れる1つの通貨を付与（クレジット）する
+                description: サンプルの日付を将来の日時に置き換えてください。
+                value:
+                  items:
+                    - currency_code: COINS
+                      amount: 100
+                      expires:
+                        type: date
+                        value: '2027-02-01T00:00:00Z'
+                  operation: reward
+                  feature: daily_bonus
+              credit_with_duration:
+                summary: 30日後に有効期限が切れる1つの通貨を付与（クレジット）する
+                value:
+                  items:
+                    - currency_code: COINS
+                      amount: 100
+                      expires:
+                        type: duration
+                        value: P30D
+                  operation: reward
+                  feature: daily_bonus
               store_purchase_credit:
-                summary: バックエンドで処理した購入に対してコインをクレジットする
+                summary: バックエンドで処理する購入に対してコインをクレジットする
                 value:
                   items:
                     - currency_code: COINS
@@ -1462,7 +1485,7 @@ paths:
                     - currency_code: SILVER
                       amount: -200
               conversion:
-                summary: 1つの通貨を別の通貨に変換する
+                summary: 一方の通貨を他方に変換する
                 value:
                   items:
                     - currency_code: SILVER
@@ -1472,7 +1495,7 @@ paths:
                   operation: exchange
       responses:
         '201':
-          description: トランザクションが作成されました。ボディはトランザクション履歴の1アイテムと同じ形式で作成されたトランザクションを返し、トランザクション後の残高も含みます。
+          description: トランザクションが作成されました。ボディは作成されたトランザクションで、トランザクション履歴の項目と同じ形式に加え、トランザクション後の残高が含まれます。
           content:
             application/json:
               schema:
@@ -1502,12 +1525,12 @@ paths:
                     available: 90
         '400':
           description: |
-            不正なリクエストです。`error_code` フィールドで原因を確認できます。
+            不正なリクエストです。`error_code` フィールドで原因を特定できます:
 
-            - `validation_error` — ボディまたはヘッダーが無効です。例えば、ラベルフィールドのフォーマットが不正、`items` が空または20件を超えている、`amount` が0またはint32の範囲外、通貨コードが重複している、`metadata` が制約違反、`adapty-profile-id` と `adapty-customer-user-id` のいずれも送信されていない場合などです。`errors[].source` にフィールド名が表示されます。`store` を `store_transaction_id` なしで送信した場合など、複数フィールドにまたがるチェックでは `source` は空文字列になります。
+            - `validation_error` — ボディまたはヘッダーが無効です。例えば、ラベルフィールドのフォーマットが不正、`items` が空または20件を超えている、`amount` が0またはint32の範囲外、通貨コードが重複している、`metadata` が制約に違反している、`expires` がルールに違反している、または `adapty-profile-id` と `adapty-customer-user-id` のどちらも送信されていない場合などです。`errors[].source` にフィールド名が示されます。`store` が `store_transaction_id` なしで送信された場合など、複数フィールドにまたがるチェックでは `source` は空文字列になります。
             - `parse_error` — ボディが有効なJSONではありません。
             - `idempotency_key_invalid` — `Idempotency-Key` がUUID v4ではありません。
-            - `unknown_currency` — アプリに設定されていない通貨です。
+            - `unknown_currency` — 通貨がアプリに設定されていません。
             - `unknown_store` — `store` がアプリに設定されていないカスタムストアです。
             - `insufficient_balance` — デビット額が利用可能残高を超えています。
             - `balance_overflow` — クレジットにより残高が2147483647を超えます。
@@ -1544,7 +1567,7 @@ paths:
                     error_code: insufficient_balance
                     status_code: 400
         '401':
-          description: 認証に失敗しました。APIキーが存在しないか無効です（`error_code` は `not_authenticated`）。
+          description: 認証されていません。APIキーが欠落しているか無効です（`error_code` は `not_authenticated`）。
           content:
             application/json:
               schema:
@@ -1557,9 +1580,9 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: |
-            Adaptyが同じ `Idempotency-Key` で同一プロファイルへの別のリクエストを受信しましたが、返すべき結果がありません。元のリクエストによって残高がすでに変更されている可能性があります。
+            Adaptyは同じ `Idempotency-Key` を持つこのプロファイルへの別のリクエストを受信しましたが、返すべき結果がありません。元のリクエストがすでに残高を変更している可能性があります。
 
-            新しいキーまたは期限切れのキーは、2回目のクレジットまたはデビットを引き起こす可能性があります。レスポンスヘッダー `Retry-After` に記載された秒数だけ待機してください。最初のリクエストから1時間以内であれば、同一プロファイルに対して同じキーとボディで再試行してください。HTTP 201はトランザクションとその残高変更を返します。1時間が経過した場合、または再度 [`idempotency_in_flight`](/docs/ss-409#idempotency_in_flight) が返された場合は、再試行を停止し、そのプロファイルの[トランザクションを検索](/docs/api-adapty/operations/listVirtualCurrencyTransactions)してください。
+            新しいキーまたは期限切れのキーは、2回目のクレジットまたはデビットを引き起こす可能性があります。レスポンスヘッダー `Retry-After` に示された秒数だけ待機してください。最初のリクエストから1時間未満の場合は、同じプロファイルに対して同じキーとボディで再試行してください。HTTP 201はトランザクションとその残高変更を返します。1時間が経過した場合、または再度 [`idempotency_in_flight`](/docs/ss-409#idempotency_in_flight) が返された場合は、再試行を停止し、そのプロファイルの[トランザクションを検索](/docs/api-adapty/operations/listVirtualCurrencyTransactions)してください。
           headers:
             Retry-After:
               description: リクエストを再試行するまでの待機秒数。
@@ -1578,7 +1601,7 @@ paths:
                 status_code: 409
         '429':
           description: |
-            リクエストが多すぎます。アプリごとまたはグローバルのレート制限を超えました（`error_code` は `rate_limited`）。デフォルトの制限は、アプリごとに毎分600リクエスト、グローバルで毎分6000リクエストです。
+            リクエストが多すぎます。アプリごとまたはグローバルのレート制限を超えました（`error_code` は `rate_limited`）。デフォルトの制限は、アプリごとに1分あたり600リクエスト、グローバルで1分あたり6000リクエストです。
           content:
             application/json:
               schema:
@@ -1586,9 +1609,9 @@ paths:
         '500':
           description: 内部サーバーエラー
     get:
-      summary: バーチャル通貨トランザクション一覧の取得
+      summary: 仮想通貨トランザクションを一覧表示する
       description: |
-        プロファイルのバーチャル通貨トランザクション履歴を新しい順に返します。結果はカーソルページネーションを使用します。レスポンスに非nullの `pagination.next_cursor` が含まれる場合、次のページを取得するために `cursor` クエリパラメータとして渡してください。
+        プロファイルの仮想通貨トランザクション履歴を新しい順で返します。結果はカーソルページネーションを使用します。レスポンスに非nullの `pagination.next_cursor` が含まれている場合、それを `cursor` クエリパラメータとして渡して次のページを取得してください。
       operationId: listVirtualCurrencyTransactions
       tags:
         - Virtual Currency
@@ -1600,25 +1623,25 @@ paths:
           required: false
           schema:
             type: string
-          description: お客様のシステムにおける顧客の一意のIDです。`adapty-customer-user-id` または `adapty-profile-id` のいずれかが必須です。
+          description: お客様のシステムにおける顧客の一意のID。`adapty-customer-user-id` または `adapty-profile-id` のいずれかが必須です。
         - name: adapty-profile-id
           in: header
           required: false
           schema:
             type: string
-          description: お客様のシステムにおけるプロファイルの一意のIDです。匿名プロファイルを扱う場合に最適です。`adapty-customer-user-id` または `adapty-profile-id` のいずれかが必須です。
+          description: お客様のシステムにおけるプロファイルの一意のID。匿名プロファイルを扱う場合に最適な選択肢です。`adapty-customer-user-id` または `adapty-profile-id` のいずれかが必須です。
         - name: currency_code
           in: query
           required: false
           schema:
             type: string
-          description: 履歴を単一のバーチャル通貨コードでフィルタリングします。
+          description: 履歴を単一の仮想通貨コードでフィルタリングします。
         - name: cursor
           in: query
           required: false
           schema:
             type: string
-          description: 前のレスポンスで `pagination.next_cursor` として返された不透明なページネーションカーソルです。最初のページを取得する場合は省略してください。
+          description: 前のレスポンスで `pagination.next_cursor` として返された不透明なページネーションカーソル。最初のページを取得するには省略してください。
         - name: limit
           in: query
           required: false
@@ -1627,7 +1650,7 @@ paths:
             default: 50
             minimum: 1
             maximum: 100
-          description: 1ページあたりに返すトランザクションの最大件数。デフォルトは50です。
+          description: 1ページあたりに返すトランザクションの最大数。デフォルトは50です。
       responses:
         '200':
           description: トランザクション履歴が正常に返されました
@@ -1667,6 +1690,27 @@ paths:
                     store: app_store
                     store_transaction_id: '2000001218103228'
                     created_at: '2026-05-22T18:05:12Z'
+                  - transaction_id: 0190e8a0-7d31-7a42-9c5e-5b8f2e1d3a77
+                    transaction_type: scheduled_credit
+                    items:
+                      - currency_code: COINS
+                        amount: 20
+                        balance_after: 11450
+                        expires_at: 2026-06-19T10:00:00.000000+0000
+                    metadata:
+                      source: scheduled_credit
+                      vendor_transaction_id: '2000001218100117'
+                    operation: top_up
+                    feature: null
+                    customer_placement_id: null
+                    reference_id: null
+                    is_sandbox: false
+                    store: app_store
+                    store_transaction_id: '2000001218100117'
+                    slot_index: 3
+                    scheduled_at: '2026-05-22T10:00:00Z'
+                    is_top_up: false
+                    created_at: '2026-05-22T10:00:41Z'
                   - transaction_id: 0190e5c0-3f18-7b9a-9e6d-44a1c8b27e03
                     transaction_type: subscription_renewal
                     items:
@@ -1686,16 +1730,16 @@ paths:
                   next_cursor: MjAyNi0wNS0yMFQwOTowMDowMFowMTkwZTVjMC0zZjE4LTdiOWEtOWU2ZC00NGExYzhiMjdlMDM=
         '400':
           description: |
-            不正なリクエストです。`error_code` フィールドで原因を確認できます。
+            不正なリクエストです。`error_code` フィールドで原因を特定できます:
 
-            - `validation_error` — `limit` が1〜100の範囲外、または `adapty-profile-id` と `adapty-customer-user-id` のいずれも送信されていません。
+            - `validation_error` — `limit` が1〜100の範囲外、または `adapty-profile-id` と `adapty-customer-user-id` のどちらも送信されていません。
             - `invalid_cursor` — `cursor` の値を解析できません。
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
-          description: 認証に失敗しました。APIキーが存在しないか無効です（`error_code` は `not_authenticated`）。
+          description: 認証されていません。APIキーが欠落しているか無効です（`error_code` は `not_authenticated`）。
           content:
             application/json:
               schema:
@@ -1712,7 +1756,7 @@ paths:
     get:
       summary: 仮想通貨残高の一覧取得
       description: |
-        プロファイルのすべての仮想通貨の現在の残高を返します。アプリに仮想通貨が存在しない場合、`data` は空の配列となります。
+        プロファイルのすべての仮想通貨の現在残高を返します。アプリに仮想通貨が存在しない場合、`data` は空の配列になります。
       operationId: listVirtualCurrencyBalances
       tags:
         - Virtual Currency
@@ -1724,13 +1768,13 @@ paths:
           required: false
           schema:
             type: string
-          description: お客様のシステムにおける顧客の一意のID。`adapty-customer-user-id` または `adapty-profile-id` のいずれかが必須です。
+          description: お客様のシステムにおけるカスタマーの一意のID。`adapty-customer-user-id` または `adapty-profile-id` のいずれかが必須です。
         - name: adapty-profile-id
           in: header
           required: false
           schema:
             type: string
-          description: お客様のシステムにおけるプロファイルの一意のID。匿名プロファイルを扱う場合に最適なオプションです。`adapty-customer-user-id` または `adapty-profile-id` のいずれかが必須です。
+          description: お客様のシステムにおけるプロファイルの一意のID。匿名プロファイルを扱う場合に最適な選択肢です。`adapty-customer-user-id` または `adapty-profile-id` のいずれかが必須です。
       responses:
         '200':
           description: 残高が正常に返されました
@@ -1761,6 +1805,7 @@ paths:
                       expiring:
                         - amount: 3000
                           expires_at: 2026-12-24T10:00:00.000000+0000
+                          source_class: included
                       expiring_later: 0
                       expired: 0
                   - code: ENERGY
@@ -3415,7 +3460,7 @@ components:
           type: array
           minItems: 1
           maxItems: 20
-          description: アトミックに適用する残高調整。各通貨コードは1回のみ指定できます。
+          description: アトミックに適用する残高調整。各通貨コードは1回のみ使用できます。
           items:
             $ref: '#/components/schemas/VirtualCurrencyBalanceAdjustment'
         metadata:
@@ -3424,7 +3469,7 @@ components:
           additionalProperties:
             type: string
           description: |
-            トランザクションとともに保存されるオプションのキーと値のペア。キーは最大5つ。各キーは `^[a-z0-9_]{1,30}$` に一致し、各値は最大200文字です。
+            トランザクションとともに保存されるオプションのキーと値のペア。キーは最大5個。各キーは `^[a-z0-9_]{1,30}$` に一致し、各値は最大200文字です。
         operation:
           type: string
           enum:
@@ -3439,22 +3484,22 @@ components:
             - migration
             - adjustment
           description: |
-            トランザクションの意味。多くの連携では `spend`、`spend_reversal`、`reward`、`reward_reversal` の4つの値が必要です。省略した場合、トランザクションは `operation: null` として保存・返却されます。
+            トランザクションの意味。多くの場合、`spend`、`spend_reversal`、`reward`、`reward_reversal` の4つの値が必要です。省略した場合、トランザクションは保存され `operation: null` として返されます。
 
 
-            値: `top_up` — 購入、サブスクリプション、またはトライアルに対してクレジットされたコイン; `refund` — 返金されたためロールバックされたコイン; `spend` — 機能またはコンテンツに使用されたコイン; `spend_reversal` — 生成失敗などの失敗したアクションに対して返却されたコイン; `reward` — ボーナス、報酬、またはサポート補償; `reward_reversal` — 取り消された報酬; `exchange` — 1トランザクション内で正負の符号が逆の items による通貨間の換算; `expiry` — 失効したコイン; `migration` — 独自システムから移行した残高; `adjustment` — アプリ内経済外での技術的な残高修正。
+            値: `top_up` — 購入、サブスクリプション、定期クレジット、またはトライアルによってクレジットされたコイン。`refund` — 返金により回収されたコイン。`spend` — 機能またはコンテンツに使用されたコイン。`spend_reversal` — 失敗した生成など、失敗したアクションのために返却されたコイン。`reward` — ボーナス、報酬、またはサポート補償。`reward_reversal` — 取り消された報酬。`exchange` — 1つのトランザクション内での通貨間の変換（符号が逆のアイテムを含む）。`expiry` — 失効したコイン。`migration` — 独自システムから移行した残高。`adjustment` — アプリ内経済外の技術的な残高修正。
         feature:
           type: string
           description: |
-            コインが使用された、または付与された対象。1単語で、オプションでドット区切りのサブタイプを1つ持てます: `^[a-zA-Z0-9_]{1,32}(\.[a-zA-Z0-9_]{1,32})?$` に一致する必要があります。送信した値がそのまま保存され、大文字・小文字を区別します。価格、ティア、バージョン、バリアントはエンコードしないでください。例: `power_up.extra_life`。
+            コインが使用された、または付与された対象。1単語で、オプションでドット区切りのサブタイプを1つ持つことができます。`^[a-zA-Z0-9_]{1,32}(\.[a-zA-Z0-9_]{1,32})?$` に一致する必要があります。送信した形式のまま保存され、大文字と小文字は区別されます。価格、ティア、バージョン、またはバリアントをエンコードしないでください。例: `power_up.extra_life`。
         customer_placement_id:
           type: string
           description: |
-            操作が発生したアプリ内の画面またはプレースメントのID。これはAdaptyのプレースメントIDではなく、独自のIDです。`^[a-zA-Z0-9_.-]{1,128}$` に一致する必要があります。送信した値がそのまま保存されます。例: `onboarding-step-3`。
+            操作が行われたアプリ内の画面またはプレースメントのID。これはAdaptyのプレースメントIDではなく、独自のIDです。`^[a-zA-Z0-9_.-]{1,128}$` に一致する必要があります。送信した形式のまま保存されます。例: `onboarding-step-3`。
         reference_id:
           type: string
           description: |
-            生成、報酬、またはサポートチケットなど、独自システム内の関連オブジェクトのID。1〜128文字。制御文字、BIDI文字、ゼロ幅文字は拒否されます。個人情報は入力しないでください。例: `ticket_48213`。
+            生成された画像、報酬、サポートチケットなど、独自システム内の関連オブジェクトのID。1〜128文字。制御文字、BIDI文字、ゼロ幅文字は拒否されます。ここに個人情報を含めないでください。例: `ticket_48213`。
         is_sandbox:
           type: boolean
           default: false
@@ -3462,17 +3507,42 @@ components:
         store:
           type: string
           description: |
-            このトランザクションが参照する購入のストア: `app_store`、`play_store`、`stripe`、`paddle`、`funnelfox-billing`、またはアプリに設定されたカスタムストアのID。最大30文字。`store_transaction_id` と合わせて送信してください。
+            このトランザクションが参照する購入のストア: `app_store`、`play_store`、`stripe`、`paddle`、`funnelfox-billing`、またはアプリに設定されたカスタムストアのID。最大30文字。`store_transaction_id` と合わせて送信してください。Adaptyはこのペアをトランザクションとともに保存し、トランザクション履歴および仮想通貨エクスポートに返します。これにより、これらのクレジットを購入と照合できます。
 
             Set トランザクションのみ、`funnelfox-billing` のエイリアスとして `billing` および `funnelfox_billing` を受け付けます。
 
-            App Store、Google Play、Stripe、Paddle、またはFunnelFox Billingが購入を全額返金した場合、Adaptyはバックエンドがユーザーに付与したクレジットを回収します。Adaptyはプロファイルと `store_transaction_id` によってクレジットと購入を照合します。ユーザーがまだ使用していない分のみ回収されます。カスタムストアの返金の場合は、バックエンド側でクレジットを回収する必要があります。
+            購入のストア返金によって、このエンドポイント経由で付与されたクレジットは変更されません。返金後にクレジットを回収するには、新しいトランザクションで引き落としてください。
         store_transaction_id:
           type: string
           description: |
-            その購入のストアトランザクションID。最大50文字。これは参照情報のみであり、Adaptyは存在確認や一意性の検証を行いません。`store` と合わせて送信してください。
+            その購入のストアトランザクションID。最大50文字。Adaptyは送信した形式のまま保存します。ストアで購入を照会したり、IDが一意であることを検証したりはしません。`store` と合わせて送信してください。
       required:
         - items
+    VirtualCurrencyGrantExpires:
+      type: object
+      description: |
+        このアイテムのクレジットの有効期限。クレジット（正の `amount`）の場合にのみ送信してください。`expires` がない場合、クレジットは無期限です。最短期間はありません。トランザクションの各アイテムにはそれぞれ独自の `expires` があります。
+
+        - `type: date` の場合、`value` に UTC オフセットまたは `Z` を含む未来の ISO 8601 日時を設定してください。例えば、`2027-01-31T16:00:00-08:00` と `2027-02-01T00:00:00Z` は同じ瞬間を表します。Adapty はその瞬間を UTC で保存および返却します。
+        - `type: duration` の場合、`value` に年・月・週・日の整数単位による正の ISO 8601 期間（例: `P30D` または `P1M`）を設定してください。Adapty は付与時刻から期間をカウントします。対象の月に対応する日が存在しない場合、クレジットはその月の最終日に失効します。
+
+        いずれかのアイテムの `expires` が無効な場合、Adapty は `validation_error` を返し、残高の変更は一切行われません。これには、デビットに対する `expires`、現在時刻以前の日付、無効な期間が含まれます。
+      properties:
+        type:
+          type: string
+          enum:
+            - date
+            - duration
+          description: '`value` の形式。'
+        value:
+          type: string
+          description: '`date` の場合は UTC オフセット付きの ISO 8601 日時、`duration` の場合はカレンダー単位の整数による正の ISO 8601 期間。'
+      required:
+        - type
+        - value
+      example:
+        type: duration
+        value: P30D
     VirtualCurrencyBalanceAdjustment:
       type: object
       properties:
@@ -3484,6 +3554,8 @@ components:
           format: int32
           description: |
             適用する金額。正の値は通貨を付与（クレジット）し、負の値は通貨を消費（デビット）します。ゼロは指定できません。
+        expires:
+          $ref: '#/components/schemas/VirtualCurrencyGrantExpires'
       required:
         - currency_code
         - amount
@@ -3587,28 +3659,28 @@ components:
         - expiry
     VirtualCurrencyBalanceExpiry:
       type: object
-      description: レスポンス時点での有効期限別の残高。`non_expiring`、`expiring[].amount` の合計、`expiring_later`、および `expired` を足し合わせると `balance` になります。
+      description: レスポンス時点での有効期限別の残高です。`non_expiring`、`expiring[].amount` の合計、`expiring_later`、および `expired` を足すと `balance` になります。
       properties:
         non_expiring:
           type: integer
           format: int32
           minimum: 0
-          description: 有効期限のないクレジット。
+          description: 有効期限のないクレジットです。
         expiring:
           type: array
-          description: 有効期限のあるクレジットを、期限が近い順にグループ化したもの。最大10件の有効期限を一覧表示します。それ以降の有効期限のクレジットは `expiring_later` に合算されます。
+          description: 有効期限のあるクレジットを、有効期限と `source_class` でグループ化し、期限が近い順に並べたものです。最大10グループを一覧表示します。それ以降のグループのクレジットは、最後に表示されたグループと同じ有効期限のグループを含め、`expiring_later` に合算されます。
           items:
             $ref: '#/components/schemas/VirtualCurrencyExpiringAmount'
         expiring_later:
           type: integer
           format: int32
           minimum: 0
-          description: '`expiring` に含まれる10件の有効期限を超えた期限付きクレジット。`expiring` のエントリーが10件に達していない場合は0です。'
+          description: '`expiring` の10グループを超えた有効期限付きクレジットです。`expiring` のエントリが10件未満の場合は0になります。'
         expired:
           type: integer
           format: int32
           minimum: 0
-          description: 有効期限を過ぎているにもかかわらず `balance` に引き続き計上されているクレジット。ユーザーは使用できず、Adapty は数分以内に `balance` から削除するため、通常は0です。
+          description: 有効期限が過ぎているものの、まだ `balance` にカウントされているクレジットです。ユーザーは使用できず、Adapty は後で `balance` から削除します。
       required:
         - non_expiring
         - expiring
@@ -3737,6 +3809,11 @@ components:
           minimum: 0
           maximum: 2147483647
           description: このトランザクション適用後の通貨残高。0 から 2147483647 の範囲。
+        expires_at:
+          type: string
+          nullable: true
+          description: クレジットの場合、付与された金額が失効する日時（UTC）。クレジットが無期限の場合、またはデビットの場合は `null`。
+          example: 2026-06-19T10:00:00.000000+0000
       required:
         - currency_code
         - amount

@@ -58,14 +58,30 @@ Para biriminin şu alanları vardır:
 | `virtual_currency_id` | Para biriminin ID'si. Diğer komutlar bunu argüman olarak alır. |
 | `code` | Sunucu tarafı API'nin, SDK'nın ve analiz filtresinin kullandığı kod. Değiştiremezsiniz. |
 | `name`, `description` | Görünen ad ve isteğe bağlı açıklama. |
-| `products_count` | Para birimini veren ürün sayısı. |
-| `updated_at` | Son değişikliğin zamanı, milisaniye cinsinden. Bunu `--expected-updated-at` ile gönderin; [Kayıp değişikliklere karşı koruma](#protection-against-lost-changes) bölümünde açıklandığı gibi. |
-| `mappings` | Yalnızca `get` komutunda: para birimini veren ürünler ve her ürünün kredileri. |
+| `products_count` | Para birimini kazandıran ürün sayısı. |
+| `updated_at` | Son değişikliğin zamanı, milisaniye cinsinden. `--expected-updated-at` ile gönderin; [Kayıp değişikliklere karşı koruma](#protection-against-lost-changes) bölümünde açıklandığı gibi. |
+| `mappings` | Yalnızca tek bir para biriminin ayrıntılarında, örneğin `get` ve `mappings upsert` çıktısında: para birimini kazandıran ürünler ve her ürünün kazanma kuralları. |
 
-Bir eşleme, bir ürünün kaç kredi verdiğini belirler:
+Bir eşleme, bir ürünün kredileri nasıl vereceğini tanımlar; `rules` alanında bir dizi verme kuralı bulunur. Her kuralın bir tetikleyicisi, bir miktarı ve isteğe bağlı bir son kullanma tarihi vardır. Kaydedilmiş bir kuralın ayrıca `id` alanında bir kimliği (ID) bulunur:
 
-- **`one-time`**: Ürünün her satın alımı için `credit_per_purchase` kadar kredi.
-- **`subscription`**: Her ödenen dönem için `credit_per_cycle` kadar kredi. `expiring: true`, bir dönemin kredilerinin abonelik yenilendiğinde veya sona erdiğinde geçersiz olmasını sağlar. `credit_on_trial_start`, deneme başlangıcında verilecek kredi miktarını belirtir; hiç verilmemesi için `null` kullanılır.
+| `trigger` | Ürün türü | Miktar ve süre sonu | İzin verilen `expires` türleri |
+|---|---|---|---|
+| `purchase` | `one-time` | Her satın alma için `amount` kredi. | `duration` |
+| `purchase_or_renewal` | `subscription` | Her ücretli dönem için `amount` kredi. | `period_end` |
+| `free_period_start` | `subscription` | Her ücretsiz dönemin başında `amount` kredi. | `period_end` |
+| `schedule` | `subscription` | `credit_schedule` içinde: kullanıcı abonelik ödemelerini sürdürdükçe her `interval` (`day`, `week` veya `month`) başına `amount` kredi ve isteğe bağlı `expires`. Kuraldaki `stopped: true` sonraki kredileri durdurur. | `intervals` |
+
+`expires` alanı olmayan bir kural, hiç sona ermeyen krediler verir. `expires` alanı aşağıdaki türlerden birini alır:
+
+- `{"type": "duration", "value": "P12M"}`: Krediler, satın alma tarihinden itibaren tam yıl, ay, hafta veya günler cinsinden bir ISO 8601 süresi sonunda sona erer.
+- `{"type": "period_end"}`: Krediler, onları veren ücretli veya ücretsiz dönemin sonunda sona erer.
+- `{"type": "intervals", "value": 4}`: Krediler, planlandıkları zamandan 4 interval sonra sona erer.
+
+Adapty, kuralın tetikleyicisinin desteklemediği bir süre sonu türünü, yıl 9999'dan sonrasına denk gelen `intervals` sürelerini ve ürünün fatura döneminden daha uzun bir aralığa sahip `schedule` kuralını reddeder.
+
+Bir eşlemede aynı tetikleyiciye sahip birden fazla kural bulunabilir. Bu kuralların kredileri toplanır. `schedule` kuralları dışında, aynı tetikleyiciye sahip kuralların son kullanma tarihi aynı olmalıdır: Adapty, biri `period_end`'de sona eren ve diğeri hiç sona ermeyen iki `purchase_or_renewal` kuralı içeren bir eşlemeyi reddeder. Kredilerin farklı şekillerde sona ermesi gerekiyorsa, bir aboneliğe `schedule` kuralı ekleyin ya da tek seferlik bir ürün için farklı bir para biriminde verin. Her interval için bir eşlemede, durdurulmamış yalnızca bir `schedule` kuralı bulunabilir.
+
+`credit_per_purchase`, `credit_per_cycle`, `expiring` ve `credit_on_trial_start` alanları artık kullanım dışıdır: bunların yerine `rules` alanını kullanın. Bir okuma işlemi, bu alanların her birini gösterebildiği kural bölümüyle doldurur: `credit_per_purchase`, bir `purchase` kuralının miktarını gösterir ancak son kullanma tarihini göstermez. Bir alan kuralları gösteremediğinde, örneğin `schedule` kuralına sahip bir eşleştirmede, okuma işlemi `null` değerini döndürür. Bir öğe ya `rules` alanını ya da kullanım dışı alanları verir, ikisini birden vermez. `mappings upsert` işleminde, kullanım dışı `subscription` alanlarına sahip bir öğe `credit_on_trial_start` alanını da döndürür; hiçbiri yoksa `null` değeri gelir.
 
 Bir eşleme, üretim ortamında ve sandbox'ta ürününün bir sonraki satın alımında veya yenilenmesinde kredi verir. Mevcut aboneler, bir sonraki yenilemelerinde kredi alır. Mevcut kullanıcılara hemen kredi vermek için sunucu taraflı API aracılığıyla [bir bakiye verin](grant-initial-balance). Her ayarın ne işe yaradığını görmek için [Sanal para birimi oluşturma](create-virtual-currency#link-products) bölümüne bakın.
 
@@ -80,30 +96,34 @@ adapty virtual-currencies create --app <app-id> --code GEMS --name "Gems" \
   --description "Spent on hints" --file mappings.json
 ```
 
-`--code` harf, rakam ve `_` içerebilir, en fazla 32 karakter uzunluğunda olabilir ve uygulama içinde benzersiz olmalıdır. CLI, kontrol panelinden farklı olarak büyük/küçük harf ayrımını korur; kontrol paneli kodları büyük harfe dönüştürür: `gems` ve `GEMS` iki farklı koddur. Kontrol panelinde oluşturduğunuz para birimleriyle eşleşmesi için büyük harf kullanın. Sunucu taraflı API ile işlem ve analitik filtreleri, kodu aynı büyük/küçük harf biçiminde bekler. `--name` en fazla 64 karakter, `--description` ise en fazla 256 karakter alır. `--file` isteğe bağlıdır: belirtilmezse para biriminin eşlemesi olmaz.
+`--code` harf, rakam ve `_` içerebilir, en fazla 32 karakter uzunluğunda olabilir ve uygulamada benzersiz olması gerekir. CLI, harflerin büyük/küçük durumunu olduğu gibi korur; kodları büyük harfe çeviren kontrol panelinin aksine: `gems` ve `GEMS` birbirinden farklı iki koddur. Kontrol panelinde oluşturduğunuz para birimleriyle eşleşmesi için büyük harf kullanın. Sunucu taraflı API ile işlem ve analitik filtreleri de kodu aynı büyük/küçük harf yazımıyla bekler. `--name` en fazla 64, `--description` ise en fazla 256 karakter alır. `--file` isteğe bağlıdır: belirtilmezse para biriminin eşlemeleri olmaz.
 
-Eşlemeler dosyası bir JSON listesidir. Her öğe eksiksiz bir eşlemedir:
+Eşleme dosyası bir JSON listesidir. Her öğe, tüm kurallarıyla birlikte tam bir eşlemedir:
 
 ```json title="mappings.json"
 [
   {
     "product_id": "<one-time-product-id>",
     "product_type": "one-time",
-    "credit_per_purchase": 100
+    "rules": [
+      { "trigger": "purchase", "amount": 100, "expires": { "type": "duration", "value": "P12M" } }
+    ]
   },
   {
-    "product_id": "<subscription-product-id>",
+    "product_id": "<monthly-subscription-product-id>",
     "product_type": "subscription",
-    "credit_per_cycle": 500,
-    "expiring": true,
-    "credit_on_trial_start": 50
+    "rules": [
+      { "trigger": "purchase_or_renewal", "amount": 500, "expires": { "type": "period_end" } },
+      { "trigger": "schedule", "credit_schedule": { "interval": "week", "amount": 20 } },
+      { "trigger": "free_period_start", "amount": 50 }
+    ]
   }
 ]
 ```
 
-`create` komutunda `credit_on_trial_start` alanını atlayabilirsiniz; bu durumda deneme süresi hiç kredi vermez. CLI, dosyayı göndermeden önce doğrular. Dosya en az bir öğe içeren bir JSON listesi değilse, CLI 2 koduyla çıkar.
+Yeni bir kural `id` alanı içermez. Kayıtlı bir kuralı değiştirmek için `id` değerini `get` komutunun çıktısından kopyalayın. Dosya, boş olmayan bir JSON eşleme nesneleri listesi içermiyorsa, CLI istek göndermeden önce kod 2 ile çıkar.
 
-Para birimini oluşturmadan önce CLI, kodu, eşlenen ürünleri ve para birimini silemeyeceğinizi ya da kodunu değiştiremeyeceğinizi gösterir. Ardından [Betikler ve ajanlarda onay](#confirmation-in-scripts-and-agents) bölümünde açıklandığı gibi onay ister.
+Para birimini oluşturmadan önce CLI, kodu, eşlenmiş ürünleri ve para birimini silemeyeceğinizi ya da kodunu değiştiremeyeceğinizi gösterir. Ardından [Betikler ve ajanlar'da onay](#confirmation-in-scripts-and-agents) bölümünde açıklandığı gibi onay ister.
 
 ## Adı veya açıklamayı değiştirme \{#change-the-name-or-the-description\}
 
@@ -115,18 +135,22 @@ adapty virtual-currencies update <currency-id> --app <app-id> --name "Gold gems"
 
 `update` onay istemez, çünkü ikinci bir güncelleme işlemi değişikliği geri alır.
 
-## Eşlemeleri ekleyin veya değiştirin \{#add-or-change-mappings\}
+## Eşlemeleri ekle veya değiştir \{#add-or-change-mappings\}
 
 ```bash
 adapty virtual-currencies mappings upsert <currency-id> --app <app-id> --file mappings.json
 ```
 
-Dosya, [dosya oluşturma](#create-a-currency) ile aynı biçimdedir ve 1 ile 200 öğe arasında içerebilir. Bir para biriminin toplamda en fazla 200 eşlemesi olabilir. Her öğe, ürününün mevcut eşlemesini değiştirir ya da eşlemesi olmayan bir ürün için yeni bir eşleme ekler. Her öğede tüm alanları belirtin; `credit_on_trial_start` alanı da dahil olmak üzere (değer yoksa `null` yazın). Adapty, bir öğeyi mevcut eşlemeyle birleştirmez: eksik veya bilinmeyen bir alan içeren öğeyi 4 çıkış koduyla reddeder ve hiçbir şey değişmez. Dosyada adı geçmeyen eşlemeler olduğu gibi kalır. `mappings upsert` hiçbir zaman eşleme silmez.
+Komut, dosyadaki her eşlemeyi ilgili para birimine ekler. Bir ürün için daha önce kaydedilmiş bir eşleme varsa, dosyadaki eşleme tüm kurallarıyla birlikte mevcut olanın yerine geçer. Dosya, [`create`'in eşleme dosyasıyla](#create-a-currency) aynı biçimdedir ve 1 ile 200 arasında eşleme içerebilir. Bir para birimi toplamda en fazla 200 eşlemeye sahip olabilir.
 
-CLI değişikliği göndermeden önce, dövizi okur ve değişen her ürünü gösterir:
+`rules` alanında, ürünün sakladığı her kuralı listeleyin ve kaydedilen her kurala `get` çıktısındaki `id` değerini verin. Adapty, listede yer almayan kaydedilmiş kuralları siler. Dosyayı oluşturmak için `get` çıktısındaki `product_id`, `product_type` ve `rules` alanlarını, kullanımdan kaldırılmış alanlar olmaksızın kopyalayın. Dosyada adı geçmeyen bir ürün, eşlemesini korur. Bir eşlemede eksik veya bilinmeyen bir alan varsa, CLI 4 koduyla çıkar ve Adapty hiçbir değişikliği kaydetmez.
 
-- Yeni bir eşleme: `new` ve kredileri.
-- Değiştirilmiş bir eşleme: örneğin her satın alma veya her dönem için `30 → 50` gibi önceki ve sonraki krediler. `expiring` veya `credit_on_trial_start` değişikliği de önceki ve sonraki değerini gösterir. Bir öğenin `product_type`'ı, ürününün türüyle eşleşmelidir: Adapty, `product_type`'ı değişen bir eşlemeyi 4 çıkış koduyla reddeder.
+Değişikliği göndermeden önce CLI, para birimini okur ve değişen her ürünü gösterir:
+
+- Yeni bir mapping için CLI, `new` gösterir ve kurallarını özetler.
+- Değiştirilmiş bir mapping için CLI, değişiklikten önce ve sonraki kuralları özetler. Kullanımdan kaldırılmış alanları kullanan bir dosya için CLI, kredi miktarını ve bu alanlardaki değişiklikleri gösterir.
+
+Her mapping'in `product_type` değeri ürünle eşleşmelidir. Kaydedilmiş bir mapping'in `product_type` değerini değiştirirseniz Adapty isteği reddeder ve CLI 4 koduyla çıkar.
 
 ## Bir eşlemeyi kaldırma \{#remove-a-mapping\}
 
@@ -134,7 +158,7 @@ CLI değişikliği göndermeden önce, dövizi okur ve değişen her ürünü g�
 adapty virtual-currencies mappings delete <currency-id> --app <app-id> --product <product-id>
 ```
 
-Silme işleminin ardından, ürünün satın alımları bu para birimine hiç kredi kazandırmaz ve Adapty bunlar için herhangi bir işlem kaydetmez. Ürünün daha önce kazandırdığı krediler kullanıcıların bakiyelerinde kalmaya devam eder. Eğer ürünün bir eşlemesi yoksa, Adapty 404 hatasıyla yanıt verir ve çıkış kodu 4 döner.
+Silme işleminin ardından, ürünün satın alımları ve yenilemeleri bu para biriminden kredi kazandırmaz. Adapty, mevcut ödeme döneminin [zamanlanmış kredilerini](create-virtual-currency#change-or-stop-a-scheduled-credit-rule) o dönem sona erene kadar vermeye devam eder. Ürünün daha önce kazandırdığı krediler kullanıcılarınızın bakiyelerinde kalmaya devam eder. Ürünün eşlemesi yoksa, Adapty 404 hatası ve çıkış kodu 4 ile yanıt verir.
 
 ## Kredi işlemlerini okuma \{#read-credit-transactions\}
 
@@ -147,13 +171,15 @@ adapty virtual-currencies transactions list --app <app-id> \
 
 Dönem zorunludur, en fazla 366 gün olabilir ve her iki gün de dahildir. Günler, `--timezone` ile belirtilen IANA zaman dilimi adına göre hesaplanır; belirtilmezse uygulamanın zaman dilimine göre hesaplanır. İşlemleri `--currency-code`, `--operation`, `--feature` ve `--sandbox` ya da `--no-sandbox` ile filtreleyebilirsiniz. Operasyon değerleri için [Operation](virtual-currencies#operation) bölümüne bakın.
 
-Bir kullanıcının işlemlerini okumak için, `--profile` parametresine Adapty profil ID'sini ya da `--customer-user-id` parametresine kendi kullanıcı ID'nizi girin; ikisini birden kullanmayın:
+Adapty, her [zamanlanmış krediyi](create-virtual-currency#scheduled-credit) `scheduled_credit` türünde bir işlem olarak kaydeder. İşlem, abonelik planındaki hangi aralık için kredi verildiğini gösterir: ilk aralık için 0, ikinci aralık için 1 ve bu şekilde devam eder.
+
+Bir kullanıcının işlemlerini okumak için, `--profile` parametresinde Adapty profil ID'sini ya da `--customer-user-id` parametresinde kendi kullanıcı ID'nizi belirtin; ikisini birden kullanmayın:
 
 ```bash
 adapty virtual-currencies profiles transactions list --app <app-id> --customer-user-id <user-id>
 ```
 
-Kullanıcının işlemleri için dönem belirtmek isteğe bağlıdır. Belirtilmezse CLI, kullanıcının tüm geçmişini okur. Aynı filtreler ve `--timezone` parametresi kullanılabilir.
+Kullanıcının işlemlerine ait dönem isteğe bağlıdır. Belirtilmezse, CLI kullanıcının tüm geçmişini okur. Aynı filtreler ve `--timezone` parametresi kullanılabilir.
 
 İşlemler en yeniden en eskiye doğru sıralanır ve her komut bir sayfa döndürür. Varsayılan olarak sayfada 20 işlem bulunur; `--page-size` ile 1 ile 100 arasında bir değer ayarlayabilirsiniz. Dönemde daha fazla işlem varsa tablo `More rows:` ifadesiyle biter ve sonraki sayfanın komutu gösterilir: aynı bayraklar ve bu sayfanın cursor'ı ile birlikte `--cursor`. Sonraki sayfayı aynı dönem, filtreler ve saat dilimiyle çalıştırın. Farklı filtrelerle kullanılan bir cursor, `cursor_filters_mismatch` hatasına yol açar. `--json` kullanıldığında çıktı, Adapty'nin yanıtını olduğu gibi (`data` ve `meta`) döndürür; cursor ise `meta.pagination.next_cursor` içinde yer alır.
 
@@ -273,20 +299,39 @@ Bir eşleme yazma işlemi için, bir script `get --json` ile `updated_at` değer
 
 | `error_code` | Neden | Ne yapmalı |
 |---|---|---|
-| `virtual_currency_conflict` | Yazma işleminin gönderdiği `updated_at` değerine sahip okumadan sonra para birimi değişti. Hiçbir şey değişmedi. | Para birimini `get` ile okuyun ve tekrar karar verin. |
-| `invalid_date_range` | `transactions list` dönemi 366 günden uzun ya da işlem listesinin bitiş tarihi başlangıç tarihinden önce. | Daha kısa bir dönem kullanın ya da `--date-from` değerini `--date-to` değerinden sonra olmayacak şekilde girin. |
+| `virtual_currency_conflict` | Yazma işleminin gönderdiği `updated_at` değerinin okunduğu andan bu yana para birimi değişti. Hiçbir şey değişmedi. | Para birimini `get` ile okuyun ve tekrar karar verin. |
+| `mapping_rules_not_expressible` | Öğe, kullanımdan kaldırılmış alanlar içeriyor ve kaydedilen eşleme, bu alanların ifade edemeyeceği kurallar barındırıyor; örneğin bir `schedule` kuralı. Hiçbir şey değişmedi. | Para birimini `get` ile okuyun ve öğeyi `rules` ile gönderin. |
+| `schedule_interval_longer_than_billing_period` | Bir `schedule` kuralının `interval` değeri, ürünün faturalandırma döneminden uzun; örneğin haftalık abonelik için `month`. Hiçbir şey değişmedi. | Daha kısa bir `interval` kullanın. |
+| `invalid_date_range` | `transactions list` dönemi 366 günden uzun ya da işlem listesinin dönemi başlamadan bitiyor. | Daha kısa bir dönem kullanın ya da `--date-from` değerinin `--date-to` değerinden sonra olmadığından emin olun. |
 | `cursor_filters_mismatch` | Cursor, farklı bir döneme, farklı filtrelere veya farklı bir saat dilimine ait bir sayfaya ait. | Sonraki sayfayı ilk sayfayla aynı bayraklarla çalıştırın. |
 | `invalid_cursor` | `--cursor` değeri Adapty'den gelen bir cursor değil. | Cursor'ı `More rows:` satırından ya da `meta.pagination.next_cursor` alanından kopyalayın. |
-| `profile_does_not_exist` | Uygulamada bu profil kimliği veya müşteri kullanıcı kimliğiyle eşleşen kullanıcı yok. Silinen bir kullanıcı, müşteri kullanıcı kimliğiyle bulunamaz. | Kimliğin doğru olduğundan emin olun. Silinen bir kullanıcının işlemlerini veya bakiyelerini okumak için `--profile` kullanın. |
-| `profile_not_found` | `profiles transactions create`, `--profile` alanındaki kimlikle uygulamada kullanıcı bulamadı ya da kullanıcı silinmiş. Hiçbir şey değişmedi. | Kimliğin doğru olduğundan ve kullanıcının `--app` içindeki uygulamaya ait olduğundan emin olun. Silinen bir kullanıcının bakiyesi düzeltilemez. |
-| `insufficient_balance` | Borç, kullanıcının şu anda harcayabileceği kredilerden fazla. Hata bu miktarı belirtiyor. Hiçbir şey değişmedi. | Bakiyeleri `profiles balances get` ile okuyun ve en fazla `available` kadar kredi borç alın. |
-| `balance_overflow` | Kredi, bakiyeyi Adapty'nin kaydedebileceği en büyük bakiye limitini aşıyor. Hiçbir şey değişmedi. | Daha küçük bir miktar ekleyin. |
-| `unknown_currency` | Uygulamada `--currency-code` alanında belirtilen kodla eşleşen para birimi yok. Kod büyük/küçük harf duyarlıdır. Hiçbir şey değişmedi. | Kodu `list` ile bulun ve aynı büyük/küçük harf yazımıyla girin. |
-| `idempotency_in_flight` | Adapty, aynı idempotency anahtarıyla ilk düzeltmeyi henüz tamamlamadı. Bu komut hiçbir şeyi değiştirmedi, ancak ilk düzeltme hâlâ kaydedilebilir. | Birkaç saniye bekleyin ve aynı `--idempotency-key` ile komutu tekrar çalıştırın. Bu hatayı 3 kez alırsanız karar vermeden önce kullanıcının işlemlerini `profiles transactions list` ile okuyun. |
-| `idempotency_key_invalid` | `--idempotency-key` değeri bir UUID v4 değil. Hiçbir şey değişmedi. | UUID v4 girin ya da bayrağı kullanmayın. |
-| `throttled` | Aynı uygulama için aynı işlem veya bakiye okuma saniyede 2'den fazla kez çağrıldı. | Bekleyin ve komutu tekrar çalıştırın. CLI bekler ve bir okumayı en fazla 3 kez dener. |
+| `profile_does_not_exist` | Uygulamanın bu profil kimliği veya müşteri kullanıcı kimliğine sahip bir kullanıcısı yok. Silinen bir kullanıcı, müşteri kullanıcı kimliğiyle bulunamaz. | Kimliğin doğru olduğundan emin olun. Silinen bir kullanıcının işlemlerini veya bakiyelerini okumak için `--profile` kullanın. |
+| `profile_not_found` | `profiles transactions create`, `--profile` alanındaki kimlikle uygulamada bir kullanıcı bulamadı ya da kullanıcı silinmiş. Hiçbir şey değişmedi. | Kimliğin doğru olduğundan ve kullanıcının `--app` içindeki uygulamaya ait olduğundan emin olun. Silinen bir kullanıcının bakiyesi düzeltilemez. |
+| `insufficient_balance` | Borç miktarı, kullanıcının şu an harcayabileceği kredilerden fazla. Hata bu miktarı belirtir. Hiçbir şey değişmedi. | Bakiyeleri `profiles balances get` ile okuyun ve en fazla `available` kadar kredi borçlandırın. |
+| `balance_overflow` | Kredi, bakiyeyi Adapty'nin kaydedebileceği en yüksek bakiyeden büyük yapıyor. Hiçbir şey değişmedi. | Daha küçük bir miktar ekleyin. |
+| `unknown_currency` | Uygulamanın `--currency-code` alanındaki kodla eşleşen bir para birimi yok. Kod büyük/küçük harf duyarlıdır. Hiçbir şey değişmedi. | Kodu `list` ile bulun ve aynı büyük/küçük harf yazımıyla girin. |
+| `idempotency_in_flight` | Adapty, aynı idempotency anahtarıyla yapılan ilk düzeltmeyi henüz tamamlamadı. Bu komut hiçbir şeyi değiştirmedi, ancak ilk düzeltme hâlâ kaydedilebilir. | Birkaç saniye bekleyin ve aynı komutu aynı `--idempotency-key` ile tekrar çalıştırın. Bu hatayı 3 kez alırsanız, karar vermeden önce kullanıcının işlemlerini `profiles transactions list` ile okuyun. |
+| `idempotency_key_invalid` | `--idempotency-key` değeri bir UUID v4 değil. Hiçbir şey değişmedi. | Bir UUID v4 girin ya da bayrağı kullanmayın. |
+| `throttled` | Aynı uygulama için aynı işlem veya bakiye okuma çağrısı bir saniyede 2'den fazla yapıldı. | Bekleyin ve komutu tekrar çalıştırın. CLI bekler ve okumayı en fazla 3 kez dener. |
 
-Adapty, bir uygulamada 21. para birimini ve uygulamanın zaten kullandığı bir kodu da 4 çıkış koduyla reddeder. `profiles transactions create` komutunda Adapty, 1 ile 2147483647 arasında olmayan bir miktarı ve yönle eşleşmeyen bir işlemi 4 çıkış koduyla reddeder. Hata, ilgili alanı belirtir.
+Adapty, bir grant kuralı [bir mapping'in sınırlarına](#list-and-read-currencies) uymadığında HTTP 400 durum kodu ve 4 çıkış koduyla reddeder ve hiçbir şey değişmez. Hata, reddedilen her alanı ismiyle belirtir. Örneğin, `mappings upsert` komutunda `upsert.0.subscription.rules.1.expires` alanı, birinci öğedeki ikinci kuralın `expires` alanını (`subscription` ürünü) ifade eder. `create` komutunda ise alan `mappings` ile başlar. `--json` ile `error_code` alanını okuyun ve her alanın mesajını görüntüleyin:
+
+| `error_code` | Neden | Ne yapmalı |
+|---|---|---|
+| `mapping_requires_rules` | Öğenin `rules` alanı boş bir liste. | En az bir kural gönderin veya öğeyi dışarıda bırakın. |
+| `trigger_not_allowed` | Bir kuralın `trigger` değeri ürün türüne uymuyor; örneğin bir aboneliğe `purchase` kuralı ya da tek seferlik bir ürüne `schedule` kuralı uygulanıyor. | Tek seferlik ürün için `purchase`, abonelik için `purchase_or_renewal`, `free_period_start` veya `schedule` tetikleyicisini kullanın. |
+| `duplicate_rule_id` | Öğenin iki kuralı aynı `id` değerine sahip. | Her kurala kendi `id` değerini verin veya yeni bir kuralın `id` alanını dışarıda bırakın. |
+| `duplicate_schedule_interval` | Durdurulmamış iki `schedule` kuralı aynı `interval` değerine sahip. | Her interval için yalnızca bir `schedule` kuralı tutun ya da birini durdurun. |
+| `rule_expires_conflict` | `schedule` kuralları dışında, aynı tetikleyiciye sahip kuralların farklı `expires` değerleri var. | Bu kurallara aynı `expires` değerini verin. Farklı bir şekilde süresi dolan krediler için aboneliğe bir `schedule` kuralı ekleyin ya da tek seferlik ürün için bunları başka bir para biriminde verin. |
+| `invalid_mapping_shape` | Öğede `rules` alanı, kullanımdan kaldırılmış bir alanla birlikte var (`credit_per_purchase`, `credit_per_cycle`, `expiring` veya `credit_on_trial_start`); ya da ne `rules` alanı ne de ürün türüne ait kullanımdan kaldırılmış alanlar mevcut. | `rules` alanını veya kullanımdan kaldırılmış alanları gönderin, ikisini birlikte göndermeyin. |
+| `invalid_rule_shape` | Bir kuralın tetikleyicisi için yanlış alanlar kullanılıyor: `credit_schedule` alanı olmayan ya da `amount` veya `expires` alanlarını onun dışında kullanan bir `schedule` kuralı; veya `amount` alanı olmayan ya da `credit_schedule` alanına sahip başka tetikleyicili bir kural; ya da `schedule` dışındaki bir kuraldaki `stopped` alanı. | [Eşleme dosyasında](#add-or-change-mappings) belirtildiği gibi tetikleyiciye ait alanları kullanın. |
+| `expires_type_not_allowed` | Kuralın tetikleyicisi, bitiş süresinin türünü desteklemiyor. Örneğin, `purchase_or_renewal` kuralı `duration` türünde bir bitiş süresi almaz. | `expires` alanını dışarıda bırakın ya da [tetikleyicinin desteklediği](#list-and-read-currencies) bir tür kullanın. |
+| `invalid_expires_value` | Bitiş süresi değeri türüne uymuyor; örneğin sıfır süre, `null` olmayan `value` içeren `period_end` bitişi, 1'in altında interval sayısı veya 9999 yılından sonraki bir bitiş tarihi. | Türün desteklediği bir değer verin. |
+| `reserved_key` | Bir kural, Adapty'nin desteklemediği bir anahtar içeriyor: `amount_overrides` veya `credit_schedule` alanındaki `ends`. | Anahtarı dışarıda bırakın. |
+
+Bir dosyada birden fazla reddedilen alan varsa, hata her alanı listeler ve `error_code`, ilk reddin kodudur. Yanlış tür, bilinmeyen anahtar veya tetikleyici ya da eksik anahtar gibi başka türdeki bir reddin `error_code` değeri `base_error` olur.
+
+Adapty ayrıca bir uygulamada 21. para birimini ve uygulamanın zaten kullandığı bir kodu da çıkış kodu 4 ile reddeder. `profiles transactions create` komutunda Adapty, 1 ile 2147483647 arasındaki aralığın dışındaki bir tutarı ve yönle eşleşmeyen bir işlemi çıkış kodu 4 ile reddeder. Hata, alanı adıyla belirtir.
 
 ### Bir yazma işleminin sonucu bilinmiyorsa \{#if-the-result-of-a-write-is-unknown\}
 

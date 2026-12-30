@@ -55,17 +55,33 @@ Tiền tệ có các trường sau:
 
 | Trường | Giá trị |
 |---|---|
-| `virtual_currency_id` | ID của đơn vị tiền tệ. Các lệnh khác sử dụng nó làm đối số. |
-| `code` | Mã mà server-side API, SDK và bộ lọc analytics sử dụng. Bạn không thể thay đổi nó. |
+| `virtual_currency_id` | ID của đơn vị tiền tệ. Các lệnh khác dùng nó làm đối số. |
+| `code` | Mã mà API phía máy chủ, SDK và bộ lọc analytics sử dụng. Bạn không thể thay đổi nó. |
 | `name`, `description` | Tên hiển thị và mô tả tùy chọn. |
 | `products_count` | Số lượng sản phẩm cấp đơn vị tiền tệ này. |
-| `updated_at` | Thời điểm thay đổi gần nhất, tính bằng mili giây. Gửi nó trong `--expected-updated-at`, như phần [Bảo vệ chống mất thay đổi](#protection-against-lost-changes) mô tả. |
-| `mappings` | Chỉ có trong `get`: các sản phẩm cấp đơn vị tiền tệ, kèm theo số credits của từng sản phẩm. |
+| `updated_at` | Thời điểm thay đổi gần nhất, tính bằng mili giây. Truyền giá trị này vào `--expected-updated-at`, như mô tả trong [Bảo vệ chống mất thay đổi](#protection-against-lost-changes). |
+| `mappings` | Chỉ có trong chi tiết của một đơn vị tiền tệ cụ thể, chẳng hạn như kết quả của `get` và `mappings upsert`: các sản phẩm cấp đơn vị tiền tệ, kèm theo quy tắc cấp của từng sản phẩm. |
 
-Một mapping xác định số credits mà một sản phẩm cấp:
+Một mapping xác định cách một sản phẩm cấp credits, với danh sách các quy tắc cấp phát trong trường `rules`. Mỗi quy tắc có một trigger, một số lượng, và thời hạn hết hạn tùy chọn. Một quy tắc đã được lưu cũng có ID, trong trường `id`:
 
-- **`one-time`**: `credit_per_purchase` credits cho mỗi lần mua sản phẩm.
-- **`subscription`**: `credit_per_cycle` credits cho mỗi chu kỳ trả phí. `expiring: true` làm cho credits của một chu kỳ hết hạn khi gói đăng ký gia hạn hoặc kết thúc. `credit_on_trial_start` cấp credits khi bắt đầu dùng thử, hoặc `null` nếu không có.
+| `trigger` | Loại sản phẩm | Số lượng và thời hạn | Các kiểu `expires` được phép |
+|---|---|---|---|
+| `purchase` | `one-time` | `amount` tín dụng cho mỗi lần mua. | `duration` |
+| `purchase_or_renewal` | `subscription` | `amount` tín dụng cho mỗi kỳ thanh toán. | `period_end` |
+| `free_period_start` | `subscription` | `amount` tín dụng vào đầu mỗi kỳ miễn phí. | `period_end` |
+| `schedule` | `subscription` | Trong `credit_schedule`: `amount` tín dụng mỗi `interval` (`day`, `week`, hoặc `month`), trong suốt thời gian người dùng duy trì thanh toán cho gói đăng ký, và `expires` tùy chọn. `stopped: true` trên rule sẽ dừng các tín dụng tiếp theo. | `intervals` |
+
+Một rule không có trường `expires` sẽ cấp credits không bao giờ hết hạn. Trường `expires` nhận một trong các kiểu sau:
+
+- `{"type": "duration", "value": "P12M"}`: Credits hết hạn sau một khoảng thời gian theo ISO 8601 tính bằng năm, tháng, tuần, hoặc ngày nguyên, tính từ thời điểm mua.
+- `{"type": "period_end"}`: Credits hết hạn vào cuối kỳ trả phí hoặc kỳ miễn phí đã cấp chúng.
+- `{"type": "intervals", "value": 4}`: Credits hết hạn sau 4 khoảng thời gian kể từ thời điểm được lên lịch.
+
+Adapty từ chối loại hết hạn mà trigger của rule không hỗ trợ, loại hết hạn `intervals` rơi sau năm 9999, và rule `schedule` có khoảng thời gian dài hơn chu kỳ thanh toán của sản phẩm.
+
+Một mapping có thể có nhiều hơn một rule với cùng trigger. Số credits của các rule này sẽ cộng lại. Các rule có cùng trigger, ngoại trừ rule `schedule`, phải có cùng thời hạn hết hạn: Adapty sẽ từ chối một mapping có hai rule `purchase_or_renewal` trong đó một rule hết hạn vào `period_end` và một rule không bao giờ hết hạn. Đối với các credits hết hạn theo cách khác nhau, hãy thêm rule `schedule` vào một gói đăng ký, hoặc cấp chúng bằng một loại tiền tệ khác cho sản phẩm mua một lần. Với mỗi khoảng thời gian, một mapping chỉ có thể có một rule `schedule` chưa bị dừng.
+
+Các trường `credit_per_purchase`, `credit_per_cycle`, `expiring`, và `credit_on_trial_start` đã bị deprecated: hãy dùng trường `rules` thay thế. Khi đọc, mỗi trường sẽ được điền với phần tương ứng trong rules mà nó có thể hiển thị: `credit_per_purchase` hiển thị số tiền của rule `purchase`, nhưng không hiển thị thời hạn hết hạn của nó. Khi một trường không thể hiển thị rules — ví dụ với một mapping có rule `schedule` — thao tác đọc sẽ trả về `null`. Một item chỉ trả về trường `rules` hoặc các trường deprecated, không trả về cả hai. Trong `mappings upsert`, một item có các trường `subscription` deprecated cũng trả về trường `credit_on_trial_start`, giá trị `null` nếu không có.
 
 Một mapping sẽ cấp tín dụng từ lần mua hoặc gia hạn tiếp theo của sản phẩm đó, trong môi trường production lẫn sandbox. Người dùng đang đăng ký sẽ nhận được tín dụng vào lần gia hạn tiếp theo. Để cấp tín dụng ngay cho người dùng hiện tại, hãy [cấp số dư ban đầu](grant-initial-balance) thông qua API phía máy chủ. Để biết ý nghĩa của từng cài đặt, xem [Tạo tiền tệ ảo](create-virtual-currency#link-products).
 
@@ -80,30 +96,34 @@ adapty virtual-currencies create --app <app-id> --code GEMS --name "Gems" \
   --description "Spent on hints" --file mappings.json
 ```
 
-`--code` nhận chữ cái, chữ số và `_`, tối đa 32 ký tự, và phải là duy nhất trong ứng dụng. CLI giữ nguyên kiểu chữ hoa/thường khi bạn nhập, không giống dashboard sẽ chuyển mã thành chữ hoa: `gems` và `GEMS` là hai mã khác nhau. Để khớp với các đơn vị tiền tệ bạn tạo trên dashboard, hãy dùng chữ hoa. API phía server và các bộ lọc transaction cùng analytics cần mã phải đúng kiểu chữ hoa/thường. `--name` nhận tối đa 64 ký tự, `--description` tối đa 256 ký tự. `--file` là tùy chọn: nếu không có, đơn vị tiền tệ sẽ không có mapping nào.
+`--code` nhận chữ cái, chữ số và `_`, tối đa 32 ký tự, và phải là duy nhất trong ứng dụng. CLI giữ nguyên chữ hoa/thường như bạn nhập, khác với dashboard vốn tự động chuyển thành chữ hoa: `gems` và `GEMS` là hai code khác nhau. Để khớp với các currency bạn tạo trên dashboard, hãy dùng chữ hoa. Server-side API và các bộ lọc transaction cùng analytics cần code với đúng chữ hoa/thường đó. `--name` nhận tối đa 64 ký tự, `--description` tối đa 256 ký tự. `--file` là tùy chọn: nếu không có, currency sẽ không có mapping nào.
 
-File mapping là một danh sách JSON. Mỗi phần tử là một mapping đầy đủ:
+Tệp mappings là một danh sách JSON. Mỗi mục là một mapping đầy đủ với tất cả các quy tắc của nó:
 
 ```json title="mappings.json"
 [
   {
     "product_id": "<one-time-product-id>",
     "product_type": "one-time",
-    "credit_per_purchase": 100
+    "rules": [
+      { "trigger": "purchase", "amount": 100, "expires": { "type": "duration", "value": "P12M" } }
+    ]
   },
   {
-    "product_id": "<subscription-product-id>",
+    "product_id": "<monthly-subscription-product-id>",
     "product_type": "subscription",
-    "credit_per_cycle": 500,
-    "expiring": true,
-    "credit_on_trial_start": 50
+    "rules": [
+      { "trigger": "purchase_or_renewal", "amount": 500, "expires": { "type": "period_end" } },
+      { "trigger": "schedule", "credit_schedule": { "interval": "week", "amount": 20 } },
+      { "trigger": "free_period_start", "amount": 50 }
+    ]
   }
 ]
 ```
 
-Trong `create`, bạn có thể bỏ qua `credit_on_trial_start`: khi đó thời gian dùng thử sẽ không được cấp credits. CLI kiểm tra file trước khi gửi bất kỳ thứ gì. Nếu file không phải là một danh sách JSON với ít nhất một phần tử, CLI sẽ thoát với mã lỗi 2.
+Quy tắc mới không có trường `id`. Để thay đổi một quy tắc đã lưu, hãy sao chép giá trị `id` từ đầu ra của lệnh `get`. Nếu file không chứa danh sách JSON hợp lệ gồm các đối tượng mapping, CLI sẽ thoát với mã lỗi 2 trước khi gửi yêu cầu.
 
-Trước khi tạo currency, CLI hiển thị code, các sản phẩm được ánh xạ, và thông tin rằng bạn không thể xóa currency hoặc thay đổi code của nó. Sau đó CLI yêu cầu xác nhận, như được mô tả trong [Xác nhận trong scripts và agents](#confirmation-in-scripts-and-agents).
+Trước khi tạo đơn vị tiền tệ, CLI hiển thị mã, các sản phẩm được ánh xạ, và thông báo rằng bạn không thể xóa đơn vị tiền tệ hoặc thay đổi mã của nó. Sau đó CLI yêu cầu xác nhận, như được mô tả trong [Xác nhận trong scripts và agents](#confirmation-in-scripts-and-agents).
 
 ## Thay đổi tên hoặc mô tả \{#change-the-name-or-the-description\}
 
@@ -115,18 +135,22 @@ Cung cấp ít nhất một trong các tùy chọn `--name`, `--description`, v�
 
 `update` không yêu cầu xác nhận, vì một lệnh update khác có thể hoàn tác thay đổi.
 
-## Thêm hoặc thay đổi ánh xạ \{#add-or-change-mappings\}
+## Thêm hoặc thay đổi mapping \{#add-or-change-mappings\}
 
 ```bash
 adapty virtual-currencies mappings upsert <currency-id> --app <app-id> --file mappings.json
 ```
 
-Tệp có dạng như [tạo tệp](#create-a-currency), với 1 đến 200 mục. Một đơn vị tiền tệ có tối đa 200 mapping tổng cộng. Mỗi mục thay thế mapping của sản phẩm tương ứng, hoặc thêm mapping cho sản phẩm chưa có. Hãy cung cấp đầy đủ tất cả các trường của từng mục, kể cả `credit_on_trial_start` (`null` nếu không có). Adapty không merge một mục với mapping hiện tại: nếu một mục thiếu hoặc có trường không xác định, Adapty sẽ từ chối mục đó với mã thoát 4 và không có gì thay đổi. Mapping nào không được đề cập trong tệp sẽ giữ nguyên. `mappings upsert` không bao giờ xóa mapping.
+Lệnh này thêm từng mapping trong file vào currency. Khi một sản phẩm đã có mapping được lưu sẵn, mapping trong file sẽ thay thế mapping đó cùng toàn bộ các rule của nó. File có cùng định dạng với [mappings file của `create`](#create-a-currency), với 1 đến 200 mapping. Một currency có thể có tối đa 200 mapping.
+
+Trong trường `rules` của một mapping, hãy liệt kê mọi rule mà sản phẩm giữ lại, và đặt cho mỗi rule đã lưu giá trị `id` của nó từ đầu ra của `get`. Adapty sẽ xóa các rule đã lưu nếu không có trong danh sách. Để tạo file, hãy sao chép các trường `product_id`, `product_type` và `rules` từ đầu ra của `get`, bỏ qua các trường đã lỗi thời. Sản phẩm không được đề cập trong file sẽ giữ nguyên mapping. Nếu một mapping có trường bị thiếu hoặc không xác định, CLI sẽ thoát với mã 4 và Adapty sẽ không lưu bất kỳ thay đổi nào.
 
 Trước khi gửi thay đổi, CLI đọc loại tiền tệ và hiển thị từng sản phẩm có thay đổi:
 
-- Mapping mới: `new` và số credits của nó.
-- Mapping đã thay đổi: số credits trước và sau, ví dụ `30 → 50` cho mỗi lần mua hoặc mỗi kỳ. Thay đổi của `expiring` hoặc `credit_on_trial_start` cũng hiển thị giá trị trước và sau. `product_type` của một mục phải khớp với loại sản phẩm của nó: Adapty sẽ từ chối mapping có `product_type` bị thay đổi, với mã thoát 4.
+- Đối với một mapping mới, CLI hiển thị `new` và tóm tắt các quy tắc của nó.
+- Đối với một mapping đã thay đổi, CLI tóm tắt các quy tắc trước và sau khi thay đổi. Đối với một file sử dụng các trường đã lỗi thời, CLI hiển thị số tiền tín dụng và các thay đổi đối với những trường đó.
+
+Giá trị `product_type` của mỗi mapping phải khớp với sản phẩm. Nếu bạn thay đổi giá trị `product_type` của một mapping đã lưu, Adapty sẽ từ chối yêu cầu và CLI thoát với mã 4.
 
 ## Xóa một mapping \{#remove-a-mapping\}
 
@@ -134,7 +158,7 @@ Trước khi gửi thay đổi, CLI đọc loại tiền tệ và hiển thị t
 adapty virtual-currencies mappings delete <currency-id> --app <app-id> --product <product-id>
 ```
 
-Sau khi xóa, các giao dịch mua sản phẩm sẽ không còn cấp credits của loại tiền này nữa, và Adapty sẽ không ghi lại bất kỳ transaction nào cho chúng. Những credits mà sản phẩm đã cấp trước đó vẫn được giữ nguyên trong số dư của người dùng. Nếu sản phẩm không có mapping nào, Adapty trả về lỗi 404 và exit code 4.
+Sau khi xóa, các lượt mua và gia hạn sản phẩm sẽ không còn được cộng thêm credits của loại tiền này nữa. Adapty vẫn tiếp tục cấp [credits đã lên lịch trong kỳ thanh toán hiện tại](create-virtual-currency#change-or-stop-a-scheduled-credit-rule) cho đến khi kỳ đó kết thúc. Các credits mà sản phẩm đã cấp trước đó vẫn được giữ nguyên trong số dư của người dùng. Nếu sản phẩm không có mapping, Adapty trả về lỗi 404 và exit code 4.
 
 ## Đọc giao dịch tín dụng \{#read-credit-transactions\}
 
@@ -147,13 +171,15 @@ adapty virtual-currencies transactions list --app <app-id> \
 
 Khoảng thời gian là bắt buộc, tối đa 366 ngày, bao gồm cả hai ngày đầu và cuối. Các ngày theo múi giờ `--timezone` (tên múi giờ IANA), hoặc theo múi giờ của ứng dụng nếu không chỉ định. Lọc giao dịch với `--currency-code`, `--operation`, `--feature`, và `--sandbox` hoặc `--no-sandbox`. Để xem các giá trị của operation, tham khảo [Operation](virtual-currencies#operation).
 
-Để đọc các giao dịch của một người dùng, hãy chỉ định người dùng bằng Adapty profile ID trong `--profile` hoặc ID người dùng của chính bạn trong `--customer-user-id`, không dùng cả hai:
+Adapty ghi lại mỗi [khoản cộng có lịch](create-virtual-currency#scheduled-credit) dưới dạng giao dịch với loại `scheduled_credit`. Giao dịch hiển thị số thứ tự của khoảng thời gian mà khoản cộng đó thuộc về, trong lịch của gói đăng ký: 0 cho khoảng thời gian đầu tiên, 1 cho khoảng thứ hai, và cứ tiếp tục như vậy.
+
+Để đọc các giao dịch của một người dùng, hãy chỉ định người dùng bằng Adapty profile ID trong `--profile` hoặc ID người dùng của bạn trong `--customer-user-id`, không dùng cả hai:
 
 ```bash
 adapty virtual-currencies profiles transactions list --app <app-id> --customer-user-id <user-id>
 ```
 
-Khoảng thời gian giao dịch của người dùng là tùy chọn. Nếu không chỉ định, CLI sẽ đọc toàn bộ lịch sử của người dùng. Lệnh này nhận các bộ lọc và `--timezone` tương tự.
+Khoảng thời gian giao dịch của người dùng là tùy chọn. Nếu không chỉ định, CLI sẽ đọc toàn bộ lịch sử của người dùng. Nó sử dụng các bộ lọc và `--timezone` tương tự.
 
 Các giao dịch được hiển thị theo thứ tự mới nhất trước, mỗi lần chạy lệnh cho một trang. Mặc định mỗi trang có 20 giao dịch, và `--page-size` cho phép đặt từ 1 đến 100. Khi khoảng thời gian có nhiều giao dịch hơn, bảng sẽ kết thúc bằng `More rows:` kèm theo lệnh cho trang tiếp theo: các flag giống như trước và `--cursor` với cursor của trang hiện tại. Chạy trang tiếp theo với cùng khoảng thời gian, bộ lọc và múi giờ. Cursor dùng với bộ lọc khác sẽ báo lỗi `cursor_filters_mismatch`. Với `--json`, đầu ra là phản hồi của Adapty nguyên vẹn, gồm `data` và `meta`, và cursor nằm ở `meta.pagination.next_cursor`.
 
@@ -271,22 +297,41 @@ For a mapping write, a script reads `updated_at` with `get --json`, shows the ch
 
 Với `--json`, lỗi trả về `error_code`:
 
-| `error_code` | Nguyên nhân | Cần làm gì |
+| `error_code` | Nguyên nhân | Cách xử lý |
 |---|---|---|
-| `virtual_currency_conflict` | Đơn vị tiền tệ đã thay đổi sau lần đọc mà `updated_at` của lệnh ghi gửi lên. Không có gì thay đổi. | Đọc lại đơn vị tiền tệ bằng `get`, rồi quyết định lại. |
-| `invalid_date_range` | Khoảng thời gian của `transactions list` dài hơn 366 ngày, hoặc khoảng thời gian của danh sách giao dịch kết thúc trước khi bắt đầu. | Dùng khoảng thời gian ngắn hơn, hoặc đặt `--date-from` không muộn hơn `--date-to`. |
+| `virtual_currency_conflict` | Đơn vị tiền tệ đã thay đổi sau lần đọc mà `updated_at` của thao tác ghi gửi lên. Không có gì thay đổi. | Đọc lại đơn vị tiền tệ bằng `get`, rồi quyết định lại. |
+| `mapping_rules_not_expressible` | Mục này có các trường đã lỗi thời, và mapping đã lưu có các quy tắc mà các trường đó không thể biểu diễn được, chẳng hạn như quy tắc `schedule`. Không có gì thay đổi. | Đọc lại đơn vị tiền tệ bằng `get`, và gửi mục đó kèm `rules`. |
+| `schedule_interval_longer_than_billing_period` | `interval` của quy tắc `schedule` dài hơn chu kỳ thanh toán của sản phẩm, ví dụ `month` cho gói đăng ký theo tuần. Không có gì thay đổi. | Dùng `interval` ngắn hơn. |
+| `invalid_date_range` | Khoảng thời gian của `transactions list` dài hơn 366 ngày, hoặc khoảng thời gian của danh sách giao dịch kết thúc trước khi bắt đầu. | Dùng khoảng thời gian ngắn hơn, hoặc cung cấp `--date-from` không muộn hơn `--date-to`. |
 | `cursor_filters_mismatch` | Con trỏ thuộc về một trang có khoảng thời gian khác, bộ lọc khác, hoặc múi giờ khác. | Chạy trang tiếp theo với cùng các cờ như trang đầu tiên. |
 | `invalid_cursor` | Giá trị của `--cursor` không phải là con trỏ từ Adapty. | Sao chép con trỏ từ dòng `More rows:`, hoặc từ `meta.pagination.next_cursor`. |
-| `profile_does_not_exist` | Ứng dụng không có người dùng nào với profile ID hoặc customer user ID này. Người dùng đã xóa không thể tìm kiếm bằng customer user ID. | Kiểm tra lại xem ID có đúng không. Để đọc giao dịch hoặc số dư của người dùng đã xóa, dùng `--profile`. |
-| `profile_not_found` | `profiles transactions create` không tìm thấy người dùng nào của ứng dụng với ID trong `--profile`, hoặc người dùng đã bị xóa. Không có gì thay đổi. | Kiểm tra lại xem ID có đúng không và người dùng có thuộc ứng dụng trong `--app` không. Số dư của người dùng đã xóa không thể điều chỉnh được. |
-| `insufficient_balance` | Số tiền ghi nợ lớn hơn số tín dụng mà người dùng có thể chi tiêu hiện tại. Lỗi sẽ nêu rõ số tiền đó. Không có gì thay đổi. | Đọc số dư bằng `profiles balances get`, và chỉ ghi nợ tối đa số tín dụng `available`. |
-| `balance_overflow` | Khoản tín dụng khiến số dư vượt quá giới hạn lớn nhất mà Adapty có thể lưu. Không có gì thay đổi. | Tín dụng một số tiền nhỏ hơn. |
-| `unknown_currency` | Ứng dụng không có đơn vị tiền tệ nào với mã trong `--currency-code`. Mã này phân biệt chữ hoa chữ thường. Không có gì thay đổi. | Tìm mã bằng `list`, và nhập đúng chữ hoa/thường. |
-| `idempotency_in_flight` | Adapty chưa hoàn thành lần điều chỉnh đầu tiên với cùng idempotency key. Lệnh này không thay đổi gì, nhưng lần điều chỉnh đầu tiên vẫn có thể được lưu. | Chờ vài giây rồi chạy lại lệnh với cùng `--idempotency-key`. Nếu gặp lỗi này 3 lần, hãy đọc giao dịch của người dùng bằng `profiles transactions list` trước khi quyết định. |
+| `profile_does_not_exist` | Ứng dụng không có người dùng nào với profile ID hoặc customer user ID này. Người dùng đã bị xóa không thể tìm thấy bằng customer user ID. | Kiểm tra lại ID có chính xác không. Để đọc giao dịch hoặc số dư của người dùng đã xóa, dùng `--profile`. |
+| `profile_not_found` | `profiles transactions create` không tìm thấy người dùng nào của ứng dụng với ID trong `--profile`, hoặc người dùng đã bị xóa. Không có gì thay đổi. | Kiểm tra lại ID có chính xác không, và người dùng có thuộc ứng dụng trong `--app` không. Số dư của người dùng đã xóa không thể được điều chỉnh. |
+| `insufficient_balance` | Lượng ghi nợ lớn hơn số tín dụng mà người dùng có thể chi tiêu hiện tại. Lỗi này nêu rõ số tiền đó. Không có gì thay đổi. | Đọc số dư bằng `profiles balances get`, và chỉ ghi nợ tối đa số tín dụng `available`. |
+| `balance_overflow` | Khoản tín dụng khiến số dư vượt quá giới hạn lớn nhất mà Adapty có thể lưu. Không có gì thay đổi. | Ghi có một khoản nhỏ hơn. |
+| `unknown_currency` | Ứng dụng không có đơn vị tiền tệ nào với mã trong `--currency-code`. Mã này phân biệt chữ hoa chữ thường. Không có gì thay đổi. | Tìm mã bằng `list`, và nhập đúng kiểu chữ. |
+| `idempotency_in_flight` | Adapty chưa hoàn thành lần điều chỉnh đầu tiên với cùng idempotency key. Lệnh này không thay đổi gì, nhưng lần điều chỉnh đầu tiên vẫn có thể được lưu. | Đợi vài giây rồi chạy lại lệnh tương tự với cùng `--idempotency-key`. Nếu bạn gặp lỗi này 3 lần, hãy đọc giao dịch của người dùng bằng `profiles transactions list` trước khi quyết định. |
 | `idempotency_key_invalid` | Giá trị của `--idempotency-key` không phải là UUID v4. Không có gì thay đổi. | Cung cấp UUID v4, hoặc bỏ qua cờ này. |
-| `throttled` | Hơn 2 lần gọi cùng một giao dịch hoặc đọc số dư trong một giây cho cùng một ứng dụng. | Chờ rồi chạy lại lệnh. CLI sẽ tự chờ và thử đọc lại tối đa 3 lần. |
+| `throttled` | Hơn 2 lần gọi đọc giao dịch hoặc số dư trong một giây cho cùng một ứng dụng. | Đợi và chạy lại lệnh. CLI sẽ tự đợi và thử đọc lại tối đa 3 lần. |
 
-Adapty cũng từ chối loại tiền tệ thứ 21 trong một ứng dụng và mã mà ứng dụng đã sử dụng, với mã thoát 4. Trong `profiles transactions create`, Adapty từ chối số tiền nằm ngoài khoảng từ 1 đến 2147483647, và một thao tác không khớp với hướng, với mã thoát 4. Thông báo lỗi sẽ nêu tên trường bị lỗi.
+Adapty từ chối quy tắc cấp quyền không phù hợp với [giới hạn của mapping](#list-and-read-currencies) bằng HTTP status 400 và exit code 4, và không có gì thay đổi. Lỗi sẽ nêu tên từng trường bị từ chối. Ví dụ, trong `mappings upsert`, trường `upsert.0.subscription.rules.1.expires` là trường `expires` của quy tắc thứ hai trong mục đầu tiên, một sản phẩm `subscription`. Trong `create`, tên trường bắt đầu bằng `mappings`. Với `--json`, đọc trường `error_code` để biết nguyên nhân, và hiển thị thông báo của từng trường:
+
+| `error_code` | Nguyên nhân | Cách xử lý |
+|---|---|---|
+| `mapping_requires_rules` | Trường `rules` của item là một danh sách rỗng. | Gửi ít nhất một rule, hoặc bỏ qua item đó. |
+| `trigger_not_allowed` | Giá trị `trigger` của một rule không phù hợp với loại sản phẩm, ví dụ rule `purchase` trên một gói đăng ký, hoặc rule `schedule` trên một sản phẩm mua một lần. | Dùng trigger `purchase` cho sản phẩm mua một lần, và `purchase_or_renewal`, `free_period_start`, hoặc `schedule` cho gói đăng ký. |
+| `duplicate_rule_id` | Hai rule của item có cùng giá trị `id`. | Đặt `id` riêng cho mỗi rule, hoặc bỏ qua trường `id` của rule mới. |
+| `duplicate_schedule_interval` | Hai rule `schedule` chưa bị dừng có cùng giá trị `interval`. | Giữ một rule `schedule` cho mỗi interval, hoặc dừng một trong số chúng. |
+| `rule_expires_conflict` | Các rule có cùng trigger, ngoại trừ các rule `schedule`, có giá trị `expires` khác nhau. | Đặt cùng giá trị `expires` cho các rule này. Đối với credits hết hạn theo cách khác, thêm rule `schedule` vào gói đăng ký, hoặc cấp chúng bằng loại tiền tệ khác cho sản phẩm mua một lần. |
+| `invalid_mapping_shape` | Item có trường `rules` cùng lúc với một trường đã lỗi thời (`credit_per_purchase`, `credit_per_cycle`, `expiring`, hoặc `credit_on_trial_start`), hoặc không có cả trường `rules` lẫn các trường lỗi thời tương ứng với loại sản phẩm của nó. | Chỉ gửi trường `rules` hoặc các trường lỗi thời, không gửi cả hai. |
+| `invalid_rule_shape` | Một rule có các trường không đúng với trigger của nó: rule `schedule` thiếu trường `credit_schedule`, hoặc có `amount` hay `expires` nằm ngoài nó; rule với trigger khác, thiếu trường `amount` hoặc có trường `credit_schedule`; hoặc trường `stopped` trên rule không phải là rule `schedule`. | Sử dụng các trường phù hợp với trigger, như trong [file mappings](#add-or-change-mappings). |
+| `expires_type_not_allowed` | Trigger của rule không chấp nhận kiểu hết hạn được chỉ định. Ví dụ, rule `purchase_or_renewal` không chấp nhận kiểu hết hạn `duration`. | Bỏ qua trường `expires`, hoặc dùng kiểu mà [trigger chấp nhận](#list-and-read-currencies). |
+| `invalid_expires_value` | Giá trị của thời hạn không phù hợp với kiểu của nó, ví dụ duration bằng 0, kiểu hết hạn `period_end` có `value` khác `null`, số interval nhỏ hơn 1, hoặc thời hạn sau năm 9999. | Cung cấp giá trị phù hợp với kiểu đó. |
+| `reserved_key` | Một rule có key mà Adapty không hỗ trợ: `amount_overrides`, hoặc `ends` trong trường `credit_schedule`. | Bỏ qua key đó. |
+
+Nếu một file có nhiều hơn một trường bị từ chối, lỗi sẽ liệt kê từng trường, và `error_code` là mã của lần từ chối đầu tiên. Một lần từ chối thuộc loại khác, chẳng hạn như sai kiểu dữ liệu, khóa hoặc trigger không xác định, hoặc thiếu khóa, sẽ có giá trị `error_code` là `base_error`.
+
+Adapty cũng từ chối đơn vị tiền tệ thứ 21 trong một ứng dụng và một mã mà ứng dụng đã sử dụng, với exit code 4. Trong `profiles transactions create`, Adapty từ chối số tiền nằm ngoài phạm vi từ 1 đến 2147483647, và một thao tác không khớp với hướng giao dịch, với exit code 4. Lỗi sẽ nêu tên trường bị lỗi.
 
 ### Nếu kết quả của thao tác ghi không rõ ràng \{#if-the-result-of-a-write-is-unknown\}
 

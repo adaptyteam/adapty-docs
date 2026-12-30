@@ -322,13 +322,13 @@ Adapty は、`developer_id` や `variation_id` を含むイベントと同様に
 
 このフィールドは、購入によって付与された通貨ごとに1つのオブジェクトを含む配列です。オブジェクトは `currency_code` でソートされます：
 
-| フィールド        | 型                      | 説明 |
-|:------------------|:----------------------|:------------|
+| フィールド        | 型                    | 説明 |
+|:------------------|:----------------------|:-----|
 | **currency_code** | String                | バーチャル通貨のコード。 |
-| **amount**        | Integer               | 購入によってクレジットされた通貨の量。 |
-| **expires_at**    | ISO 8601 date または `null` | プロダクトリンクで[クレジット有効期限](create-virtual-currency#link-products)が有効になっている場合に、クレジットされた金額が期限切れになる日時。クレジットに有効期限がない場合は `null`。 |
+| **amount**        | Integer               | 購入によってチャージされた通貨の量。 |
+| **expires_at**    | ISO 8601 date-time または `null` | チャージされた量が[失効する](create-virtual-currency#link-products)UTC時刻。クレジットが失効しない場合は `null`。 |
 
-例えば、有効期限のないコイン100枚と1ヶ月で期限切れになるジェム10個がクレジットされる購入の場合：
+例えば、有効期限のない100コインと1ヶ月後に失効する10ジェムをチャージする購入の場合：
 
 ```json title="Json" showLineNumbers
 "virtual_currency_credits": [
@@ -337,25 +337,28 @@ Adapty は、`developer_id` や `variation_id` を含むイベントと同様に
 ]
 ```
 
-購入によって何もクレジットされなかった場合、イベントには `virtual_currency_credits` が含まれません。これは以下の場合に該当します：
+Adapty は、イベントに報告するクレジットがない場合、`virtual_currency_credits` を省略します。これには以下が含まれます：
 
-- 仮想通貨に紐付いていないプロダクトの購入。
-- 払い戻し、`access_level_updated`、`subscription_active`、`trial_active` を含む他のすべてのイベントタイプ。払い戻しイベントには、Adapty が返還するクレジットは表示されません。
-- [インポート](importing-historical-data-to-adapty)した履歴データ。
+- 仮想通貨に紐付けられていないプロダクトの購入。
+- [固定スケジュール](create-virtual-currency#scheduled-credit)でのみクレジットを付与するサブスクリプションの購入（毎日・毎週・毎月）。Adapty はこれらのクレジットを購入とは別に、独立したトランザクションとして付与します。
+- 返金、`access_level_updated`、`subscription_active`、`trial_active` を含む、その他すべてのイベントタイプ。返金イベントには、Adapty が回収するクレジット数は表示されません。
+- [インポート](importing-historical-data-to-adapty)した過去のデータ。
 
-サンドボックスでの購入も仮想通貨をクレジットするため、そのイベントにもこのフィールドが含まれます。区別するには `environment` を使用してください。
+サンドボックス購入も同じルールに従います。サンドボックスイベントを識別するには、`environment` を使用してください。
 
-Adapty は `virtual_currency_credits` をウェブフックおよび [Amplitude](amplitude)、[Mixpanel](mixpanel)、[PostHog](posthog)、[Braze](braze)、[Branch](branch) へ配列として送信します。[Adjust](adjust) は文字列値のみを受け付けるため、Adapty は Adjust へ配列を JSON 文字列として送信します。**Add virtual currency credits** オプションが有効な場合、[Amazon S3](s3-exports) および [Google Cloud Storage](google-cloud-storage) のエクスポートでは、イベントファイルの最終列に配列が JSON 形式で格納されます。エクスポートにおいて、クレジットが付与されなかった購入には `[]` が設定されます。Firebase や AppsFlyer など他のインテグレーションはパラメーターが固定されているため、このフィールドは受信しません。
+Adapty はサブスクリプションのスケジュールに従って、スケジュールされたクレジットをそれぞれ個別のトランザクションとして付与します。そのため、`virtual_currency_credits` にはスケジュールされたクレジットは含まれません。最初の支払い時に付与される最初のクレジットも同様です。Adapty はスケジュールされたクレジットに対してイベントを送信しません。スケジュールされたクレジットを確認するには、[トランザクション履歴](api-adapty/operations/listVirtualCurrencyTransactions)、プロファイルの[イベント履歴](virtual-currency-balance#review-balance-changes-in-the-event-history)、または [Amazon S3](s3-exports#virtual-currency-transactions) や [Google Cloud Storage](google-cloud-storage#virtual-currency-transactions) へのバーチャル通貨エクスポートを使用してください。
+
+Adapty は `virtual_currency_credits` を、ウェブフックおよび [Amplitude](amplitude)、[Mixpanel](mixpanel)、[PostHog](posthog)、[Braze](braze)、[Branch](branch) へは配列として送信します。[Adjust](adjust) は文字列値のみを受け付けるため、Adapty は配列を JSON 文字列として Adjust に送信します。**Add virtual currency credits** オプションが有効な場合、[Amazon S3](s3-exports) および [Google Cloud Storage](google-cloud-storage) のエクスポートでは、イベントファイルの最終列に配列が JSON として出力されます。イベントファイルでは、レポート対象のクレジットが存在しない購入には `[]` が設定されます。Firebase や AppsFlyer などその他のインテグレーションはパラメータのセットが固定されているため、このフィールドを受信しません。
 
 :::warning
-これらのイベントからユーザーの残高を計算しないでください。`virtual_currency_credits` は購入によってクレジットされた金額のみを示します。残高を変更する他のトランザクションもあります：消費、有効期限切れ、およびサーバーサイドAPIを通じて付与するクレジットです。たとえば、有効期限付きクレジットのサブスクリプションが更新される場合、前の期間の未使用クレジットは別のトランザクションで失効し、更新イベントには新しいクレジットのみが表示されます。現在の残高を取得するには、[List virtual currency balances](api-adapty/operations/listVirtualCurrencyBalances) を使用してください。
+ユーザーの残高をこれらのイベントから計算しないでください。現在の残高を取得するには、[仮想通貨の残高一覧](api-adapty/operations/listVirtualCurrencyBalances)を使用してください。`virtual_currency_credits` は購入によってクレジットされた分のみを表示し、残高はその他のトランザクションによっても変化します。たとえば、使用、有効期限切れ、スケジュールされたクレジット、サーバーサイド API 経由で付与したクレジットなどが含まれます。
 :::
 
-#### 税金と収益に関する追加イベントプロパティ \{#additional-tax-and-revenue-event-properties\}
+#### 税金および収益イベントの追加プロパティ \{#additional-tax-and-revenue-event-properties\}
 
-以下の税金と収益に関するイベントプロパティは、特定のイベントタイプにのみ適用される追加フィールドです。つまり、ここに記載されているイベントタイプには、[ほとんどのイベントタイプに共通するイベントプロパティ](webhook-event-types-and-fields#for-most-event-types)に加えて、以下の追加フィールドが含まれます。
+以下の税金と収益に関するイベントプロパティは、特定のイベントタイプにのみ適用される追加フィールドです。つまり、以下に挙げるイベントタイプには、[ほとんどのイベントタイプ向けのイベントプロパティ](webhook-event-types-and-fields#for-most-event-types)に加え、以下に記載の追加フィールドが含まれます。
 
-税金と収益に関するイベントプロパティを持つイベントタイプ：
+税金・収益のイベントプロパティを持つイベントタイプ：
 
 - `subscription_renewed`
 - `subscription_initial_purchase`（`subscription_started` と同じイベント）
@@ -365,7 +368,7 @@ Adapty は `virtual_currency_credits` をウェブフックおよび [Amplitude]
 - `trial_started`
 - `trial_converted`
 
-このリストの他のイベントとは異なり、`subscription_refunded` と `non_subscription_purchase_refunded` は請求金額を報告しません。`price_usd` や `price_local` などの収益プロパティには、払い戻し金額（負の値）が格納されます。
+他のイベントとは異なり、`subscription_refunded`と`non_subscription_purchase_refunded`は請求金額を報告しません。`price_usd`や`price_local`などの収益プロパティには、払い戻された金額（負の値）が格納されます。
 
 | フィールド            | タイプ | 説明                                                         |
 | :-------------------- | :----- | :----------------------------------------------------------- |

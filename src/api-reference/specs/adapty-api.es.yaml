@@ -1384,11 +1384,11 @@ paths:
     post:
       summary: Crear transacción de moneda virtual
       description: |
-        Acredita o debita una o más monedas virtuales para un perfil en una única transacción atómica. Usa un `amount` positivo para acreditar (otorgar) y un `amount` negativo para debitar (gastar). Todos los elementos se aplican juntos — si algún elemento falla, ninguno se aplica.
+        Acredita o debita una o más monedas virtuales en el perfil de un usuario en una única transacción atómica. Utiliza un `amount` positivo para acreditar (otorgar) y un `amount` negativo para debitar (gastar). Todos los elementos se aplican juntos — si alguno falla, ninguno se aplica.
 
-        Un saldo puede estar entre 0 y 2147483647, el mayor entero con signo de 32 bits. Un crédito que llevaría el saldo por encima de 2147483647 falla con `balance_overflow`.
+        El saldo puede estar entre 0 y 2147483647, el mayor entero con signo de 32 bits. Un crédito que llevaría el saldo por encima de 2147483647 falla con `balance_overflow`.
 
-        Cada código de moneda puede aparecer solo una vez por solicitud. Un crédito a través de este endpoint siempre crea un saldo sin expiración.
+        Cada código de moneda puede aparecer solo una vez por solicitud. Para que los créditos de un elemento expiren, añade `expires` a ese elemento, con una fecha y hora determinadas o una duración, como 30 días. Cuando los créditos expiran, los usuarios ya no pueden gastar los créditos restantes y Adapty los elimina del `balance`.
 
         Para que la transacción sea utilizable en los análisis de moneda virtual, etiquétala con `operation` y `feature`. Todos los campos de etiquetado son opcionales: una solicitud con solo `items` y `metadata` se guarda con `operation: null`.
       operationId: createVirtualCurrencyTransaction
@@ -1416,9 +1416,9 @@ paths:
             type: string
             format: uuid
           description: |
-            Opcional. Para una nueva transacción, genera un UUID v4 y envíalo en `Idempotency-Key`. Guarda la clave y el momento de la primera solicitud. Una clave nueva o expirada puede causar un segundo crédito o débito.
+            Opcional. Para una nueva transacción, genera un UUID v4 y envíalo en `Idempotency-Key`. Guarda la clave y la hora de la primera solicitud. Una clave nueva o caducada puede provocar un segundo crédito o débito.
 
-            Adapty guarda un resultado exitoso durante hasta una hora. Para reintentar dentro de una hora desde la primera solicitud, envía la misma clave y cuerpo de solicitud para el mismo perfil en la misma app. Un resultado guardado devuelve HTTP 201 sin otro cambio de saldo. Si Adapty tiene la clave pero no el resultado, el reintento devuelve [HTTP 409 `idempotency_in_flight`](/docs/ss-409#idempotency_in_flight).
+            Adapty guarda un resultado exitoso durante hasta una hora. Para reintentar dentro de una hora desde la primera solicitud, envía la misma clave y el mismo cuerpo de solicitud para el mismo perfil en la misma app. Un resultado guardado devuelve HTTP 201 sin otro cambio de saldo. Si Adapty tiene la clave pero no tiene resultado, el reintento devuelve [HTTP 409 `idempotency_in_flight`](/docs/ss-409#idempotency_in_flight).
       requestBody:
         required: true
         content:
@@ -1444,6 +1444,29 @@ paths:
                       amount: 500
                   operation: reward
                   feature: welcome
+              credit_with_expiry:
+                summary: Otorgar (acreditar) una moneda que expira en una fecha determinada
+                description: Reemplaza la fecha de ejemplo con una fecha y hora futura.
+                value:
+                  items:
+                    - currency_code: COINS
+                      amount: 100
+                      expires:
+                        type: date
+                        value: '2027-02-01T00:00:00Z'
+                  operation: reward
+                  feature: daily_bonus
+              credit_with_duration:
+                summary: Otorgar (acreditar) una moneda que expira después de 30 días
+                value:
+                  items:
+                    - currency_code: COINS
+                      amount: 100
+                      expires:
+                        type: duration
+                        value: P30D
+                  operation: reward
+                  feature: daily_bonus
               store_purchase_credit:
                 summary: Acreditar monedas por una compra que gestiona tu backend
                 value:
@@ -1504,7 +1527,7 @@ paths:
           description: |
             Solicitud incorrecta. El campo `error_code` identifica la causa:
 
-            - `validation_error` — el cuerpo o los encabezados no son válidos. Por ejemplo, un campo de etiquetado incumple su formato, `items` está vacío o tiene más de 20 entradas, un `amount` es 0 o está fuera del rango int32, un código de moneda se repite, `metadata` incumple sus restricciones, o no se envía ni `adapty-profile-id` ni `adapty-customer-user-id`. `errors[].source` indica el campo. Para una validación que abarca varios campos, como `store` enviado sin `store_transaction_id`, `source` es una cadena vacía.
+            - `validation_error` — el cuerpo o los encabezados no son válidos. Por ejemplo, un campo de etiquetado no cumple su formato, `items` está vacío o tiene más de 20 entradas, un `amount` es 0 o está fuera del rango int32, un código de moneda se repite, `metadata` no cumple sus restricciones, `expires` no cumple sus reglas, o no se envía ni `adapty-profile-id` ni `adapty-customer-user-id`. `errors[].source` indica el campo. Para una validación que abarca varios campos, como `store` enviado sin `store_transaction_id`, `source` es una cadena vacía.
             - `parse_error` — el cuerpo no es JSON válido.
             - `idempotency_key_invalid` — `Idempotency-Key` no es un UUID v4.
             - `unknown_currency` — la moneda no está configurada en la app.
@@ -1557,9 +1580,9 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: |
-            Adapty recibió otra solicitud para este perfil con el mismo `Idempotency-Key` pero no tiene resultado que devolver. Es posible que la solicitud original ya haya cambiado el saldo.
+            Adapty recibió otra solicitud para este perfil con el mismo `Idempotency-Key` pero no tiene ningún resultado que devolver. Es posible que la solicitud original ya haya modificado el saldo.
 
-            Una clave nueva o expirada puede causar un segundo crédito o débito. Espera el número de segundos indicado en el encabezado de respuesta `Retry-After`. Si ha transcurrido menos de una hora desde la primera solicitud, reintenta con la misma clave y cuerpo para el mismo perfil. HTTP 201 devuelve la transacción y sus cambios de saldo. Si ha pasado una hora o vuelves a recibir [`idempotency_in_flight`](/docs/ss-409#idempotency_in_flight), detén los reintentos y [consulta la transacción](/docs/api-adapty/operations/listVirtualCurrencyTransactions) para ese perfil.
+            Una clave nueva o caducada puede provocar un segundo crédito o débito. Espera el número de segundos indicado en el encabezado de respuesta `Retry-After`. Si ha pasado menos de una hora desde la primera solicitud, reintenta con la misma clave y cuerpo para el mismo perfil. HTTP 201 devuelve la transacción y sus cambios de saldo. Si ha pasado una hora o vuelves a obtener [`idempotency_in_flight`](/docs/ss-409#idempotency_in_flight), detén los reintentos y [consulta la transacción](/docs/api-adapty/operations/listVirtualCurrencyTransactions) para ese perfil.
           headers:
             Retry-After:
               description: Número de segundos que debes esperar antes de reintentar la solicitud.
@@ -1578,7 +1601,7 @@ paths:
                 status_code: 409
         '429':
           description: |
-            Demasiadas solicitudes. Se superó el límite de tasa por app o global (`error_code` es `rate_limited`). Los límites predeterminados son 600 solicitudes por minuto por app y 6000 solicitudes por minuto a nivel global.
+            Demasiadas solicitudes. Se superó el límite de solicitudes por app o global (`error_code` es `rate_limited`). Los límites predeterminados son 600 solicitudes por minuto por app y 6000 solicitudes por minuto a nivel global.
           content:
             application/json:
               schema:
@@ -1588,7 +1611,7 @@ paths:
     get:
       summary: Listar transacciones de moneda virtual
       description: |
-        Devuelve el historial de transacciones de moneda virtual de un perfil, del más reciente al más antiguo. Los resultados usan paginación por cursor: cuando la respuesta incluye un `pagination.next_cursor` no nulo, pásalo como parámetro de consulta `cursor` para obtener la siguiente página.
+        Devuelve el historial de transacciones de moneda virtual de un perfil, del más reciente al más antiguo. Los resultados utilizan paginación por cursor: cuando la respuesta incluye un `pagination.next_cursor` no nulo, pásalo como parámetro de consulta `cursor` para obtener la siguiente página.
       operationId: listVirtualCurrencyTransactions
       tags:
         - Virtual Currency
@@ -1667,6 +1690,27 @@ paths:
                     store: app_store
                     store_transaction_id: '2000001218103228'
                     created_at: '2026-05-22T18:05:12Z'
+                  - transaction_id: 0190e8a0-7d31-7a42-9c5e-5b8f2e1d3a77
+                    transaction_type: scheduled_credit
+                    items:
+                      - currency_code: COINS
+                        amount: 20
+                        balance_after: 11450
+                        expires_at: 2026-06-19T10:00:00.000000+0000
+                    metadata:
+                      source: scheduled_credit
+                      vendor_transaction_id: '2000001218100117'
+                    operation: top_up
+                    feature: null
+                    customer_placement_id: null
+                    reference_id: null
+                    is_sandbox: false
+                    store: app_store
+                    store_transaction_id: '2000001218100117'
+                    slot_index: 3
+                    scheduled_at: '2026-05-22T10:00:00Z'
+                    is_top_up: false
+                    created_at: '2026-05-22T10:00:41Z'
                   - transaction_id: 0190e5c0-3f18-7b9a-9e6d-44a1c8b27e03
                     transaction_type: subscription_renewal
                     items:
@@ -1689,7 +1733,7 @@ paths:
             Solicitud incorrecta. El campo `error_code` identifica la causa:
 
             - `validation_error` — `limit` está fuera del rango 1–100, o no se envía ni `adapty-profile-id` ni `adapty-customer-user-id`.
-            - `invalid_cursor` — el valor de `cursor` no puede analizarse.
+            - `invalid_cursor` — el valor de `cursor` no se puede analizar.
           content:
             application/json:
               schema:
@@ -1761,6 +1805,7 @@ paths:
                       expiring:
                         - amount: 3000
                           expires_at: 2026-12-24T10:00:00.000000+0000
+                          source_class: included
                       expiring_later: 0
                       expired: 0
                   - code: ENERGY
@@ -3428,7 +3473,7 @@ components:
           additionalProperties:
             type: string
           description: |
-            Pares clave-valor opcionales almacenados con la transacción. Como máximo 5 claves. Cada clave coincide con `^[a-z0-9_]{1,30}$`, y cada valor tiene como máximo 200 caracteres.
+            Pares clave-valor opcionales almacenados con la transacción. Como máximo 5 claves. Cada clave debe coincidir con `^[a-z0-9_]{1,30}$`, y cada valor tiene como máximo 200 caracteres.
         operation:
           type: string
           enum:
@@ -3446,19 +3491,19 @@ components:
             El significado de la transacción. La mayoría de las integraciones necesitan cuatro valores: `spend`, `spend_reversal`, `reward`, `reward_reversal`. Si se omite, la transacción se guarda y se devuelve con `operation: null`.
 
 
-            Valores: `top_up` — monedas acreditadas por una compra, una suscripción o una prueba; `refund` — monedas retiradas porque el dinero fue reembolsado; `spend` — monedas gastadas en una función o contenido; `spend_reversal` — monedas devueltas por una acción fallida, como una generación fallida; `reward` — un bono, una recompensa o una compensación de soporte; `reward_reversal` — una recompensa retirada; `exchange` — una conversión entre monedas en una sola transacción, con elementos de signos opuestos; `expiry` — monedas expiradas; `migration` — saldos transferidos desde su propio sistema; `adjustment` — una corrección técnica de saldo fuera de la economía in-app.
+            Valores: `top_up` — monedas acreditadas por una compra, una suscripción, un crédito programado o una prueba; `refund` — monedas retiradas porque el dinero fue reembolsado; `spend` — monedas gastadas en una función o contenido; `spend_reversal` — monedas devueltas por una acción fallida, como una generación fallida; `reward` — un bono, una recompensa o una compensación de soporte; `reward_reversal` — una recompensa retirada; `exchange` — una conversión entre monedas en una sola transacción, con elementos de signos opuestos; `expiry` — monedas vencidas; `migration` — saldos transferidos desde su propio sistema; `adjustment` — una corrección técnica del saldo fuera de la economía in-app.
         feature:
           type: string
           description: |
-            En qué se gastaron o por qué se otorgaron las monedas. Una palabra, opcionalmente con un subtipo con punto: debe coincidir con `^[a-zA-Z0-9_]{1,32}(\.[a-zA-Z0-9_]{1,32})?$`. Se almacena tal como se envía, distingue mayúsculas de minúsculas. No codifique precio, nivel, versión ni variante. Ejemplo: `power_up.extra_life`.
+            Aquello en lo que se gastaron o por lo que se otorgaron las monedas. Una palabra, opcionalmente con un subtipo separado por punto: debe coincidir con `^[a-zA-Z0-9_]{1,32}(\.[a-zA-Z0-9_]{1,32})?$`. Se almacena tal como se envía, distinguiendo mayúsculas de minúsculas. No codifique precio, nivel, versión ni variante. Ejemplo: `power_up.extra_life`.
         customer_placement_id:
           type: string
           description: |
-            ID de la pantalla o placement de su aplicación donde ocurrió la operación. Este es su propio ID, no un ID de placement de Adapty. Debe coincidir con `^[a-zA-Z0-9_.-]{1,128}$`. Se almacena tal como se envía. Ejemplo: `onboarding-step-3`.
+            ID de la pantalla o placement en su aplicación donde ocurrió la operación. Es su propio ID, no un ID de placement de Adapty. Debe coincidir con `^[a-zA-Z0-9_.-]{1,128}$`. Se almacena tal como se envía. Ejemplo: `onboarding-step-3`.
         reference_id:
           type: string
           description: |
-            ID del objeto relacionado en su sistema, como una generación, una recompensa o un ticket de soporte. Entre 1 y 128 caracteres; se rechazan caracteres de control, BIDI y de ancho cero. No incluya datos personales aquí. Ejemplo: `ticket_48213`.
+            ID del objeto relacionado en su sistema, como una imagen generada, una recompensa o un ticket de soporte. Entre 1 y 128 caracteres; se rechazan caracteres de control, BIDI y de ancho cero. No incluya datos personales aquí. Ejemplo: `ticket_48213`.
         is_sandbox:
           type: boolean
           default: false
@@ -3466,28 +3511,55 @@ components:
         store:
           type: string
           description: |
-            Store de la compra a la que hace referencia esta transacción: `app_store`, `play_store`, `stripe`, `paddle`, `funnelfox-billing`, o el ID de un store personalizado configurado en la aplicación. Hasta 30 caracteres. Envíe junto con `store_transaction_id`.
+            Store de la compra a la que hace referencia esta transacción: `app_store`, `play_store`, `stripe`, `paddle`, `funnelfox-billing`, o el ID de un store personalizado configurado en la aplicación. Hasta 30 caracteres. Envíe junto con `store_transaction_id`. Adapty guarda el par con la transacción y lo devuelve en el historial de transacciones y en la exportación de moneda virtual, para que pueda relacionar estos créditos con la compra.
 
-            Solo la transacción Set acepta `billing` y `funnelfox_billing` como alias de `funnelfox-billing`.
+            Solo Set transaction acepta `billing` y `funnelfox_billing` como alias de `funnelfox-billing`.
 
-            Cuando el App Store, Google Play, Stripe, Paddle o FunnelFox Billing reembolsa una compra en su totalidad, Adapty retira los créditos que su backend otorgó al usuario por ella. Adapty asocia los créditos a la compra por perfil y `store_transaction_id`. Solo retira lo que el usuario no ha gastado. Para un reembolso de un store personalizado, su backend debe retirar los créditos.
+            Un reembolso del store de la compra no modifica los créditos otorgados a través de este endpoint. Para retirar créditos tras un reembolso, debítelos con una nueva transacción.
         store_transaction_id:
           type: string
           description: |
-            ID de transacción del store de esa compra. Hasta 50 caracteres. Es solo una referencia: Adapty no verifica que exista ni que sea único. Envíe junto con `store`.
+            ID de transacción del store de esa compra. Hasta 50 caracteres. Adapty lo guarda tal como se envía: no busca la compra en el store ni verifica que el ID sea único. Envíe junto con `store`.
       required:
         - items
+    VirtualCurrencyGrantExpires:
+      type: object
+      description: |
+        Cuándo vencen los créditos de este artículo. Envíelo solo en un crédito (un `amount` positivo). Sin `expires`, los créditos no vencen nunca. No hay un plazo mínimo. Cada artículo de una transacción tiene su propio `expires`.
+
+        - Para `type: date`, establezca `value` en una fecha y hora ISO 8601 futura con un desplazamiento UTC o `Z`. Por ejemplo, `2027-01-31T16:00:00-08:00` y `2027-02-01T00:00:00Z` representan el mismo instante. Adapty almacena y devuelve ese instante en UTC.
+        - Para `type: duration`, establezca `value` en una duración ISO 8601 positiva en años, meses, semanas o días completos; por ejemplo, `P30D` o `P1M`. Adapty calcula la duración a partir del momento de la concesión. Si el mes de destino no tiene el día correspondiente, los créditos vencen el último día de ese mes.
+
+        Si algún artículo tiene un `expires` no válido, Adapty devuelve `validation_error` y no realiza ningún cambio en el saldo. Esto incluye `expires` en un débito, fechas iguales o anteriores a la hora actual, y duraciones no válidas.
+      properties:
+        type:
+          type: string
+          enum:
+            - date
+            - duration
+          description: La forma de `value`.
+        value:
+          type: string
+          description: Una fecha y hora ISO 8601 con desplazamiento UTC para `date`, o una duración ISO 8601 positiva en unidades de calendario completas para `duration`.
+      required:
+        - type
+        - value
+      example:
+        type: duration
+        value: P30D
     VirtualCurrencyBalanceAdjustment:
       type: object
       properties:
         currency_code:
           type: string
-          description: El código de moneda virtual a ajustar.
+          description: El código de la moneda virtual a ajustar.
         amount:
           type: integer
           format: int32
           description: |
-            El importe a aplicar. Un valor positivo acredita (otorga) la moneda; un valor negativo debita (gasta) la moneda. No puede ser cero.
+            El importe a aplicar. Un valor positivo acredita (otorga) la moneda; un valor negativo la debita (gasta). No puede ser cero.
+        expires:
+          $ref: '#/components/schemas/VirtualCurrencyGrantExpires'
       required:
         - currency_code
         - amount
@@ -3591,7 +3663,7 @@ components:
         - expiry
     VirtualCurrencyBalanceExpiry:
       type: object
-      description: El saldo, desglosado por tiempo de vencimiento en el momento de la respuesta. `non_expiring`, la suma de `expiring[].amount`, `expiring_later` y `expired` suman `balance`.
+      description: El saldo, dividido por tiempo de vencimiento en el momento de la respuesta. `non_expiring`, la suma de `expiring[].amount`, `expiring_later` y `expired` suman `balance`.
       properties:
         non_expiring:
           type: integer
@@ -3600,19 +3672,19 @@ components:
           description: Créditos que nunca vencen.
         expiring:
           type: array
-          description: Créditos que vencen, agrupados por tiempo de vencimiento, del más próximo al más lejano. Lista hasta 10 tiempos de vencimiento. Los créditos con tiempos de vencimiento posteriores se suman en `expiring_later`.
+          description: Créditos que vencen, agrupados por tiempo de vencimiento y `source_class`, los más próximos primero. Lista hasta 10 grupos. Los créditos de los grupos posteriores se suman en `expiring_later`, incluso cuando un grupo vence al mismo tiempo que el último grupo listado.
           items:
             $ref: '#/components/schemas/VirtualCurrencyExpiringAmount'
         expiring_later:
           type: integer
           format: int32
           minimum: 0
-          description: Créditos por vencer más allá de los 10 tiempos de vencimiento en `expiring`. Es 0 a menos que `expiring` tenga 10 entradas.
+          description: Créditos por vencer más allá de los 10 grupos en `expiring`. 0 a menos que `expiring` tenga 10 entradas.
         expired:
           type: integer
           format: int32
           minimum: 0
-          description: Créditos que han superado su tiempo de vencimiento y que aún se contabilizan en `balance`. Los usuarios no pueden gastarlos, y Adapty los elimina de `balance` en pocos minutos, por lo que el valor suele ser 0.
+          description: Créditos que han superado su tiempo de vencimiento y que aún se contabilizan en `balance`. Los usuarios no pueden gastarlos y Adapty los elimina de `balance` más adelante.
       required:
         - non_expiring
         - expiring
@@ -3628,11 +3700,19 @@ components:
           description: El número de créditos que vencen en `expires_at` a menos que el usuario los gaste antes.
         expires_at:
           type: string
-          description: La fecha y hora más tardía en que vencen estos créditos, en UTC. Una renovación de suscripción antes del fin del período, o un reembolso, puede eliminarlos antes.
+          description: Cuándo vencen estos créditos, en UTC. Para los créditos de suscripción, un período de gracia de facturación puede ampliar el vencimiento. Una renovación anticipada puede vencer los créditos de fin de período antes, y un reembolso puede eliminar créditos antes del vencimiento.
           example: 2026-12-24T10:00:00.000000+0000
+        source_class:
+          type: string
+          enum:
+            - included
+            - purchased
+          description: |
+            De dónde provienen estos créditos. `included`: créditos de una suscripción (en cada pago, un crédito programado o el inicio de un período gratuito), y créditos otorgados a través de esta API o en el Adapty Dashboard. `purchased`: créditos de una compra única. Un gasto consume primero los créditos `included` y luego los créditos `purchased`. Los créditos de las dos clases con el mismo tiempo de vencimiento se encuentran en grupos separados.
       required:
         - amount
         - expires_at
+        - source_class
     VirtualCurrencyTransactionsHistoryResponse:
       type: object
       description: Lista paginada de transacciones de moneda virtual para un perfil.
@@ -3656,7 +3736,9 @@ components:
         transaction_type:
           type: string
           description: |
-            El origen de la transacción. Uno de los valores: `store_purchase`, `subscription_renewal`, `trial_start`, `api_transaction`, `dashboard_transaction`, `refund` o `expiry`.
+            El origen de la transacción. Algunos ejemplos son `store_purchase`, `subscription_renewal`, `trial_start`, `scheduled_credit`, `api_transaction`, `dashboard_transaction`, `refund` y `expiry`.
+
+            `scheduled_credit` es un crédito que una suscripción otorga según un calendario fijo: cada día, semana o mes, mientras el usuario continúe pagando la suscripción. Un cambio de producto que el usuario paga de una sola vez también puede otorgar un `scheduled_credit` con `is_top_up: true` para el intervalo actual.
         items:
           type: array
           description: Cambios de saldo por moneda registrados en esta transacción.
@@ -3683,36 +3765,50 @@ components:
             - migration
             - adjustment
           description: |
-            Lo que representa la transacción. Adapty lo establece en sus propias transacciones: `store_purchase`, `subscription_renewal` y `trial_start` reciben `top_up`, `refund` recibe `refund` y `expiry` recibe `expiry`. En una `dashboard_transaction`, es la operación que un miembro del equipo seleccionó al ajustar el saldo en el Adapty Dashboard. En una `api_transaction`, es el valor que usted envió, o `null` si no envió ninguno.
+            Lo que representa la transacción. Adapty lo establece en sus propias transacciones: `store_purchase`, `subscription_renewal`, `trial_start` y `scheduled_credit` reciben `top_up`, `refund` recibe `refund` y `expiry` recibe `expiry`. En una `dashboard_transaction`, es la operación que un miembro del equipo seleccionó al ajustar el saldo en el Adapty Dashboard. En una `api_transaction`, es el valor que enviaste, o `null` si no enviaste ninguno.
         feature:
           type: string
           nullable: true
-          description: En qué se gastaron o por qué se otorgaron las monedas, tal como usted lo envió. `null` en las transacciones creadas por Adapty.
+          description: En qué se gastaron o por qué se otorgaron las monedas, tal como lo enviaste. `null` en transacciones creadas por Adapty.
         customer_placement_id:
           type: string
           nullable: true
-          description: El ID de pantalla o placement de su aplicación, tal como usted lo envió. `null` en las transacciones creadas por Adapty.
+          description: El ID de pantalla o placement de tu aplicación, tal como lo enviaste. `null` en transacciones creadas por Adapty.
         reference_id:
           type: string
           nullable: true
-          description: El ID del objeto relacionado en su sistema, tal como usted lo envió. `null` en las transacciones creadas por Adapty.
+          description: El ID del objeto relacionado en tu sistema, tal como lo enviaste. `null` en transacciones creadas por Adapty.
         is_sandbox:
           type: boolean
           description: |
-            Indica si la transacción es de prueba. En las transacciones creadas por Adapty, sigue el entorno de la compra en el store. En una `api_transaction`, es el valor que usted envió; por defecto es `false`.
+            Indica si la transacción es de prueba. En transacciones creadas por Adapty, sigue el entorno de la compra en el store. En una `api_transaction`, es el valor que enviaste; `false` por defecto.
         store:
           type: string
           nullable: true
           description: |
-            Store de la compra relacionada. Se establece en las transacciones creadas por Adapty a partir de eventos del store (compra, renovación, prueba, reembolso) y en una `api_transaction` enviada con una referencia de compra.
+            Store de la compra relacionada. Se establece en transacciones de compra, renovación, prueba, reembolso y crédito programado, y en una `api_transaction` con referencia de compra.
         store_transaction_id:
           type: string
           nullable: true
-          description: ID de transacción del store de la compra relacionada. Se establece en las mismas transacciones que `store`.
+          description: ID de transacción del store de la compra relacionada. Se establece en las mismas transacciones que `store`. En un `scheduled_credit`, la transacción del store del pago que financió el crédito.
+        slot_index:
+          type: integer
+          nullable: true
+          minimum: 0
+          description: En una transacción `scheduled_credit`, el número del intervalo para el que se otorga el crédito, dentro del calendario de la suscripción. El primer intervalo es 0, el segundo es 1, y así sucesivamente. Un top-up tiene el número del intervalo en el que el usuario cambió el producto. `null` en otras transacciones.
+        scheduled_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: En un `scheduled_credit`, el momento en que correspondía el crédito de su intervalo, en UTC. Un top-up tiene la misma hora que el crédito de su intervalo. `created_at` puede ser posterior, por ejemplo cuando el store reportó el pago con retraso. `null` en otras transacciones.
+        is_top_up:
+          type: boolean
+          nullable: true
+          description: En un `scheduled_credit`, `true` para un top-up y `false` para otros créditos programados. Un top-up otorga créditos programados adicionales para el intervalo actual cuando el usuario cambia a un producto que concede más créditos en su calendario y paga el cambio de una sola vez. `null` en otras transacciones.
         created_at:
           type: string
           format: date-time
-          description: Cuándo se registró la transacción.
+          description: Momento en que se registró la transacción.
       required:
         - transaction_id
         - transaction_type
@@ -3730,7 +3826,7 @@ components:
       properties:
         currency_code:
           type: string
-          description: El código de moneda virtual.
+          description: El código de la moneda virtual.
         amount:
           type: integer
           format: int32
@@ -3741,6 +3837,11 @@ components:
           minimum: 0
           maximum: 2147483647
           description: El saldo de la moneda tras aplicar esta transacción. De 0 a 2147483647.
+        expires_at:
+          type: string
+          nullable: true
+          description: En un crédito, cuándo vence el importe acreditado, en UTC. `null` cuando los créditos no vencen nunca y en un débito.
+          example: 2026-06-19T10:00:00.000000+0000
       required:
         - currency_code
         - amount

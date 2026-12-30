@@ -322,13 +322,13 @@ Adapty 会在版位交易事件中发送这些字段，即同时携带 `develope
 
 该字段是一个数组，每个对象对应本次购买所充入的一种货币，数组按 `currency_code` 排序：
 
-| 字段              | 类型                    | 描述 |
+| 字段              | 类型                        | 说明 |
 |:------------------|:----------------------|:------------|
 | **currency_code** | String                | 虚拟货币的代码。 |
-| **amount**        | Integer               | 本次购买所积累的货币数量。 |
-| **expires_at**    | ISO 8601 date 或 `null` | 若产品关联已开启[积分到期](create-virtual-currency#link-products)功能，则为积分的到期时间；若积分永不过期，则为 `null`。 |
+| **amount**        | Integer               | 本次购买所充值的货币数量。 |
+| **expires_at**    | ISO 8601 date-time 或 `null` | 所充值金额的 UTC [过期时间](create-virtual-currency#link-products)。若不过期则为 `null`。 |
 
-例如，一次购买为用户充值了 100 个永不过期的金币和 10 个在一个月后过期的宝石：
+例如，一次购买充值了 100 枚永不过期的金币和 10 枚一个月后过期的宝石：
 
 ```json title="Json" showLineNumbers
 "virtual_currency_credits": [
@@ -337,25 +337,28 @@ Adapty 会在版位交易事件中发送这些字段，即同时携带 `develope
 ]
 ```
 
-当购买未充值任何虚拟货币时，事件中不会包含 `virtual_currency_credits` 字段。适用于以下情况：
+当事件没有需要报告的积分时，Adapty 会省略 `virtual_currency_credits`。以下情况均属此类：
 
 - 未关联虚拟货币的产品购买。
+- 仅按[固定周期](create-virtual-currency#scheduled-credit)（每天、每周或每月）发放积分的订阅购买。Adapty 会将这些积分作为独立交易单独发放，与购买行为分开处理。
 - 所有其他事件类型，包括退款、`access_level_updated`、`subscription_active` 和 `trial_active`。退款事件不会显示 Adapty 扣回的积分。
 - 您[导入](importing-historical-data-to-adapty)的历史数据。
 
-沙盒购买同样会记入虚拟货币，因此其事件中也包含该字段。如需区分，请使用 `environment`。
+沙盒购买遵循相同的规则。要识别沙盒事件，请使用 `environment`。
 
-当**添加虚拟货币积分**选项开启时，Adapty 会将 `virtual_currency_credits` 以数组形式发送至 webhook 以及 [Amplitude](amplitude)、[Mixpanel](mixpanel)、[PostHog](posthog)、[Braze](braze) 和 [Branch](branch)。由于 [Adjust](adjust) 仅接受字符串值，Adapty 会将该数组以 JSON 字符串形式发送给 Adjust。当**添加虚拟货币积分**选项开启时，[Amazon S3](s3-exports) 和 [Google Cloud Storage](google-cloud-storage) 导出会将该数组以 JSON 格式写入事件文件的最后一列。在导出数据中，未产生任何积分的购买记录对应值为 `[]`。Firebase 和 AppsFlyer 等其他集成的参数集固定，不支持接收该字段。
+Adapty 将每笔计划积分作为独立的交易按订阅周期发放。因此，`virtual_currency_credits` 中永远不会包含计划积分，包括首次付款时产生的第一笔积分。Adapty 不会为计划积分发送任何事件。如需查看计划积分，请使用[交易历史](api-adapty/operations/listVirtualCurrencyTransactions)、用户画像的[事件历史](virtual-currency-balance#review-balance-changes-in-the-event-history)，或将虚拟货币数据导出至 [Amazon S3](s3-exports#virtual-currency-transactions) 或 [Google Cloud Storage](google-cloud-storage#virtual-currency-transactions)。
+
+当 **Add virtual currency credits** 选项开启时，Adapty 会将 `virtual_currency_credits` 以数组形式发送至 webhook 以及 [Amplitude](amplitude)、[Mixpanel](mixpanel)、[PostHog](posthog)、[Braze](braze) 和 [Branch](branch)。由于 [Adjust](adjust) 仅接受字符串值，Adapty 会将该数组以 JSON 字符串的形式发送给 Adjust。当 **Add virtual currency credits** 选项开启时，[Amazon S3](s3-exports) 和 [Google Cloud Storage](google-cloud-storage) 导出会在事件文件最后一列以 JSON 格式存储该数组。在事件文件中，没有可上报积分的购买记录对应的值为 `[]`。Firebase 和 AppsFlyer 等其他集成的参数集固定，不支持接收该字段。
 
 :::warning
-请勿根据这些事件计算用户余额。`virtual_currency_credits` 仅显示某次购买所充入的金额。其他交易同样会影响余额：消费、过期以及你通过服务端 API 授予的积分。例如，当带有过期积分的订阅续费时，上一周期未使用的积分会在一笔单独的交易中过期，而续费事件仅显示新充入的积分。如需获取当前余额，请使用 [查询虚拟货币余额](api-adapty/operations/listVirtualCurrencyBalances)。
+不要根据这些事件计算用户余额。如需获取当前余额，请使用 [列出虚拟货币余额](api-adapty/operations/listVirtualCurrencyBalances)。`virtual_currency_credits` 仅显示某次购买所充入的金额，其他操作也会影响余额：消耗、到期、计划充值以及通过服务端 API 手动充值。
 :::
 
-#### 税费与收入事件的附加属性 \{#additional-tax-and-revenue-event-properties\}
+#### 额外的税务与收入事件属性 \{#additional-tax-and-revenue-event-properties\}
 
-以下与税费和收入相关的事件属性是仅适用于特定事件类型的附加字段。这意味着列出的事件类型包含[大多数事件类型的事件属性](webhook-event-types-and-fields#for-most-event-types)，以及下方列出的额外字段。
+以下与税费和收入相关的事件属性是额外字段，仅适用于特定事件类型。这意味着所列事件类型包含[大多数事件类型的事件属性](webhook-event-types-and-fields#for-most-event-types)，以及下方列出的额外字段。
 
-具有税费与收入事件属性的事件类型：
+包含税费和收入事件属性的事件类型：
 
 - `subscription_renewed`
 - `subscription_initial_purchase`（与 `subscription_started` 为同一事件）
@@ -365,7 +368,7 @@ Adapty 会在版位交易事件中发送这些字段，即同时携带 `develope
 - `trial_started`
 - `trial_converted`
 
-与此列表中的其他事件不同，`subscription_refunded` 和 `non_subscription_purchase_refunded` 不报告实际扣款金额。它们的收入属性（包括 `price_usd` 和 `price_local`）记录的是退款金额（为负值）。
+与此列表中的其他事件不同，`subscription_refunded` 和 `non_subscription_purchase_refunded` 不报告实际收费金额。它们的收入属性（包括 `price_usd` 和 `price_local`）存储的是退款金额（负数）。
 
 | 字段                  | 类型  | 描述                                                         |
 | :-------------------- | :---- | :----------------------------------------------------------- |

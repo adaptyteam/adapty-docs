@@ -56,16 +56,32 @@ adapty virtual-currencies get <currency-id> --app <app-id>
 | 字段 | 值 |
 |---|---|
 | `virtual_currency_id` | 货币的 ID，其他命令将其作为参数使用。 |
-| `code` | 服务端 API、SDK 和分析筛选器使用的代码，不可修改。 |
+| `code` | 服务端 API、SDK 和数据分析过滤器使用的代码，不可更改。 |
 | `name`、`description` | 显示名称和可选描述。 |
 | `products_count` | 授予该货币的产品数量。 |
-| `updated_at` | 最后一次修改的时间，以毫秒为单位。请通过 `--expected-updated-at` 传入，详见[防止变更丢失](#protection-against-lost-changes)。 |
-| `mappings` | 仅在 `get` 中出现：授予该货币的产品列表，以及每个产品对应的积分数量。 |
+| `updated_at` | 最后一次更改的时间（毫秒）。请通过 `--expected-updated-at` 传入，详见[防止变更丢失](#protection-against-lost-changes)。 |
+| `mappings` | 仅出现在单个货币的详情中（如 `get` 和 `mappings upsert` 的输出）：授予该货币的产品列表，以及每个产品的授予规则。 |
 
-映射定义了每个产品授予多少积分：
+映射定义了一个产品如何授予积分，其 `rules` 字段中包含一组授予规则。每条规则包含触发条件、数量以及可选的有效期。已保存的规则还有一个 ID，存储在 `id` 字段中：
 
-- **`one-time`**：每次购买该产品可获得 `credit_per_purchase` 个积分。
-- **`subscription`**：每个付费周期可获得 `credit_per_cycle` 个积分。`expiring: true` 表示当订阅续期或结束时，该周期的积分将过期。`credit_on_trial_start` 为试用开始时授予的积分，设为 `null` 则不授予任何积分。
+| `trigger` | 产品类型 | 数量与有效期 | 允许的 `expires` 类型 |
+|---|---|---|---|
+| `purchase` | `one-time` | 每次购买获得 `amount` 积分。 | `duration` |
+| `purchase_or_renewal` | `subscription` | 每个付费周期获得 `amount` 积分。 | `period_end` |
+| `free_period_start` | `subscription` | 每个免费期开始时获得 `amount` 积分。 | `period_end` |
+| `schedule` | `subscription` | 在 `credit_schedule` 中：每 `interval`（`day`、`week` 或 `month`）获得 `amount` 积分，在用户持续付费订阅期间持续发放，以及可选的 `expires`。规则中设置 `stopped: true` 会停止后续积分发放。 | `intervals` |
+
+没有 `expires` 字段的规则所授予的积分永不过期。`expires` 字段接受以下几种类型之一：
+
+- `{"type": "duration", "value": "P12M"}`：积分在购买后经过 ISO 8601 格式的时长（以整年、整月、整周或整天为单位）后过期。
+- `{"type": "period_end"}`：积分在授予它们的付费或免费周期结束时过期。
+- `{"type": "intervals", "value": 4}`：积分在其计划时间后 4 个间隔周期后过期。
+
+Adapty 会拒绝以下情况：触发器不支持的过期类型、`intervals` 过期时间超过 9999 年、以及间隔时间超过产品计费周期的 `schedule` 规则。
+
+一个映射可以有多条触发器相同的规则，这些规则的积分会叠加计算。除 `schedule` 规则外，触发器相同的规则必须具有相同的到期设置：如果一个映射中有两条 `purchase_or_renewal` 规则，其中一条在 `period_end` 时到期，另一条永不到期，Adapty 会拒绝该映射。如果需要以不同方式到期的积分，请为订阅添加一条 `schedule` 规则，或以其他货币为一次性购买商品发放积分。对于每个周期，一个映射只能有一条未停止的 `schedule` 规则。
+
+字段 `credit_per_purchase`、`credit_per_cycle`、`expiring` 和 `credit_on_trial_start` 已弃用，请使用 `rules` 字段。读取时，这些字段会分别填充 `rules` 中它们能表示的部分：`credit_per_purchase` 显示 `purchase` 规则的金额，但不包含其到期时间。当某个字段无法表示对应规则时（例如包含 `schedule` 规则的映射），读取结果为 `null`。每个条目只返回 `rules` 字段或已弃用字段之一，不会同时返回两者。在 `mappings upsert` 中，包含已弃用 `subscription` 字段的条目还会返回 `credit_on_trial_start` 字段，无对应值时为 `null`。
 
 映射会在下次购买或续订相应产品时授予积分，无论是在生产环境还是沙盒环境中。当前订阅用户将在下次续订时获得积分。如需立即为现有用户授予积分，请通过服务端 API [授予余额](grant-initial-balance)。有关每项设置的详细说明，请参阅[创建虚拟货币](create-virtual-currency#link-products)。
 
@@ -80,30 +96,34 @@ adapty virtual-currencies create --app <app-id> --code GEMS --name "Gems" \
   --description "Spent on hints" --file mappings.json
 ```
 
-`--code` 接受字母、数字和 `_`，最多 32 个字符，且在应用中必须唯一。CLI 会保留你输入时的大小写，而看板会将代码转为大写：`gems` 和 `GEMS` 是两个不同的代码。要与看板中创建的货币保持一致，请使用大写。服务端 API 以及交易和分析过滤器都需要使用相同大小写的代码。`--name` 最多 64 个字符，`--description` 最多 256 个字符。`--file` 为可选项：不指定时，该货币不包含任何映射。
+`--code` 接受字母、数字和 `_`，最多 32 个字符，且必须在应用内唯一。CLI 保留您输入时的大小写，而看板会将代码转为大写：`gems` 和 `GEMS` 是两个不同的代码。若要与看板中创建的货币匹配，请使用大写。服务端 API 以及交易和分析过滤器中使用的代码大小写须保持一致。`--name` 最多 64 个字符，`--description` 最多 256 个字符。`--file` 为可选项：不填时，该货币将没有任何映射。
 
-映射文件是一个 JSON 列表，每个条目代表一条完整的映射：
+The mappings file is a JSON list. Each item is a full mapping with all its rules:
 
 ```json title="mappings.json"
 [
   {
     "product_id": "<one-time-product-id>",
     "product_type": "one-time",
-    "credit_per_purchase": 100
+    "rules": [
+      { "trigger": "purchase", "amount": 100, "expires": { "type": "duration", "value": "P12M" } }
+    ]
   },
   {
-    "product_id": "<subscription-product-id>",
+    "product_id": "<monthly-subscription-product-id>",
     "product_type": "subscription",
-    "credit_per_cycle": 500,
-    "expiring": true,
-    "credit_on_trial_start": 50
+    "rules": [
+      { "trigger": "purchase_or_renewal", "amount": 500, "expires": { "type": "period_end" } },
+      { "trigger": "schedule", "credit_schedule": { "interval": "week", "amount": 20 } },
+      { "trigger": "free_period_start", "amount": 50 }
+    ]
   }
 ]
 ```
 
-在 `create` 中，你可以省略 `credit_on_trial_start`：此时试用期不会发放任何积分。CLI 在发送请求前会校验该文件。如果文件不是至少包含一个元素的 JSON 列表，CLI 将以退出码 2 退出。
+新规则没有 `id` 字段。要修改已保存的规则，请从 `get` 命令的输出中复制其 `id` 值。如果文件中不包含非空的 JSON 映射对象列表，CLI 将在发送请求前以退出码 2 退出。
 
-在创建货币之前，CLI 会显示货币代码、映射的产品，以及提示您无法删除该货币或更改其代码。然后会请求确认，详见[在脚本和 Agent 中确认操作](#confirmation-in-scripts-and-agents)。
+在创建货币之前，CLI 会显示货币代码、映射的产品，以及提示您无法删除该货币或更改其代码。然后会请求确认，详情请参阅[脚本和代理中的确认操作](#confirmation-in-scripts-and-agents)。
 
 ## 更改名称或描述 \{#change-the-name-or-the-description\}
 
@@ -115,18 +135,22 @@ adapty virtual-currencies update <currency-id> --app <app-id> --name "Gold gems"
 
 `update` 不会请求确认，因为再执行一次更新即可撤销操作。
 
-## 添加或更改映射 \{#add-or-change-mappings\}
+## 添加或修改映射 \{#add-or-change-mappings\}
 
 ```bash
 adapty virtual-currencies mappings upsert <currency-id> --app <app-id> --file mappings.json
 ```
 
-文件格式与[创建文件](#create-a-currency)相同，包含 1 到 200 个条目。一种货币最多共有 200 条映射。每个条目会替换对应产品的现有映射，或为尚无映射的产品新增一条映射。每个条目的所有字段都必须填写，包括 `credit_on_trial_start`（无则填 `null`）。Adapty 不会将条目与当前映射合并：若条目存在缺失或未知字段，将以退出码 4 拒绝该请求，且不做任何更改。文件中未涉及的映射保持不变。`mappings upsert` 不会删除任何映射。
+该命令将文件中的每条映射添加到对应货币中。如果某个产品已有保存的映射，文件中的映射将替换原有映射及其所有规则。该文件格式与 [`create` 的映射文件](#create-a-currency)相同，包含 1 到 200 条映射。每种货币最多可包含 200 条映射。
+
+在映射的 `rules` 字段中，列出该产品保留的所有规则，并为每条已保存的规则提供 `get` 输出中对应的 `id` 值。Adapty 会删除列表中未包含的已保存规则。构建文件时，从 `get` 输出中复制 `product_id`、`product_type` 和 `rules` 字段，不包含已弃用的字段。文件中未命名的产品将保留其映射。如果映射中存在缺失或未知字段，CLI 将以代码 4 退出，且 Adapty 不会保存任何更改。
 
 在发送更改之前，CLI 会读取货币并显示每个发生变化的产品：
 
-- 新映射：`new` 及其积分。
-- 已更改的映射：每次购买或每个周期的变更前后积分，例如 `30 → 50`。`expiring` 或 `credit_on_trial_start` 的更改也会显示变更前后的值。某个条目的 `product_type` 必须与其产品类型一致：如果 `product_type` 发生变更，Adapty 将拒绝该映射并返回退出码 4。
+- 对于新映射，CLI 会显示 `new` 并汇总其规则。
+- 对于已更改的映射，CLI 会汇总更改前后的规则。对于使用了已废弃字段的文件，CLI 会显示积分金额以及这些字段的变更情况。
+
+每个映射的 `product_type` 值必须与产品匹配。如果您更改了已保存映射的 `product_type` 值，Adapty 将拒绝该请求，CLI 将以代码 4 退出。
 
 ## 删除映射 \{#remove-a-mapping\}
 
@@ -134,7 +158,7 @@ adapty virtual-currencies mappings upsert <currency-id> --app <app-id> --file ma
 adapty virtual-currencies mappings delete <currency-id> --app <app-id> --product <product-id>
 ```
 
-删除后，购买该产品将不再授予此货币的积分，Adapty 也不会为相关交易写入记录。该产品此前已授予的积分仍保留在用户余额中。如果该产品没有映射关系，Adapty 将返回 404 错误并以退出代码 4 退出。
+删除后，该产品的购买和续订将不再为此货币授予积分。Adapty 仍会继续发放[当前付费周期内已计划的积分](create-virtual-currency#change-or-stop-a-scheduled-credit-rule)，直至该周期结束。产品已经授予的积分仍保留在用户余额中。如果该产品没有映射关系，Adapty 将返回 404 错误并以退出码 4 退出。
 
 ## 读取积分交易记录 \{#read-credit-transactions\}
 
@@ -147,13 +171,15 @@ adapty virtual-currencies transactions list --app <app-id> \
 
 时间范围为必填项，最多 366 天，首尾两天均包含在内。这里的"天"是指 `--timezone` 所指定的时区（IANA 时区名称）对应的日历日；若不指定，则使用应用时区。可通过 `--currency-code`、`--operation`、`--feature` 以及 `--sandbox` 或 `--no-sandbox` 对交易记录进行筛选。操作类型的可选值，请参阅 [Operation](virtual-currencies#operation)。
 
-要读取某个用户的交易记录，请在 `--profile` 中填写该用户的 Adapty 用户画像 ID，或在 `--customer-user-id` 中填写您自己的用户 ID，两者不能同时使用：
+Adapty 将每笔[计划划拨](create-virtual-currency#scheduled-credit)记录为类型为 `scheduled_credit` 的交易。交易中会显示该划拨在订阅周期计划中所对应的区间编号：0 表示第一个区间，1 表示第二个区间，依此类推。
+
+要查看某个用户的交易记录，请在 `--profile` 中填写 Adapty 用户画像 ID，或在 `--customer-user-id` 中填写您自己的用户 ID，二者不可同时使用：
 
 ```bash
 adapty virtual-currencies profiles transactions list --app <app-id> --customer-user-id <user-id>
 ```
 
-用户交易记录的时间范围是可选的。不指定时，CLI 会读取该用户的完整历史记录。它支持相同的过滤条件和 `--timezone` 参数。
+用户交易记录的时间范围是可选的。不指定时，CLI 将读取该用户的完整历史记录。支持相同的筛选条件和 `--timezone` 参数。
 
 交易记录按最新优先排列，每次命令返回一页数据。默认每页显示 20 条记录，`--page-size` 可设置为 1 到 100。如果该时间段内的交易记录超过一页，表格末尾会显示 `More rows:` 以及下一页的命令：与当前命令使用相同的参数，并附加 `--cursor` 和当前页的游标值。获取下一页时，须保持相同的时间段、筛选条件和时区。若游标与其他筛选条件不匹配，则会返回 `cursor_filters_mismatch` 错误。使用 `--json` 时，输出为 Adapty 的原始响应，包含 `data` 和 `meta` 字段，游标值位于 `meta.pagination.next_cursor`。
 
@@ -271,22 +297,41 @@ adapty virtual-currencies mappings upsert <currency-id> --app <app-id> \
 
 使用 `--json` 时，错误会返回 `error_code`：
 
-| `error_code` | 原因 | 处理方法 |
+| `error_code` | 原因 | 处理方式 |
 |---|---|---|
-| `virtual_currency_conflict` | 在写操作发送 `updated_at` 之后，货币已被修改。本次操作未生效。 | 使用 `get` 读取货币信息，然后重新决策。 |
-| `invalid_date_range` | `transactions list` 的时间范围超过 366 天，或结束时间早于开始时间。 | 缩短时间范围，或确保 `--date-from` 不晚于 `--date-to`。 |
-| `cursor_filters_mismatch` | 该游标属于不同时间范围、不同筛选条件或不同时区的分页。 | 翻页时使用与首次请求相同的参数。 |
-| `invalid_cursor` | `--cursor` 的值不是 Adapty 返回的游标。 | 请从 `More rows:` 行或 `meta.pagination.next_cursor` 中复制游标。 |
-| `profile_does_not_exist` | 应用中不存在该用户画像 ID 或客户用户 ID 对应的用户。已删除的用户无法通过客户用户 ID 查找。 | 确认 ID 是否正确。如需读取已删除用户的交易记录或余额，请使用 `--profile`。 |
-| `profile_not_found` | `profiles transactions create` 在应用中未找到 `--profile` 指定 ID 的用户，或该用户已被删除。本次操作未生效。 | 确认 ID 是否正确，以及该用户是否属于 `--app` 指定的应用。已删除用户的余额无法修正。 |
-| `insufficient_balance` | 扣款金额超过用户当前可用积分。错误信息中会注明可用金额。本次操作未生效。 | 使用 `profiles balances get` 查看余额，扣款金额不得超过 `available` 积分数。 |
-| `balance_overflow` | 充值后余额将超过 Adapty 可存储的最大值。本次操作未生效。 | 减少充值金额。 |
-| `unknown_currency` | 应用中不存在 `--currency-code` 指定的货币代码，且该代码区分大小写。本次操作未生效。 | 使用 `list` 查找正确的货币代码，并保持大小写一致。 |
-| `idempotency_in_flight` | Adapty 尚未完成使用相同幂等键的首次修正操作。本次命令未生效，但首次修正仍可能成功保存。 | 等待几秒后，使用相同的 `--idempotency-key` 重新执行命令。若连续出现 3 次此错误，请先通过 `profiles transactions list` 查看用户交易记录再决策。 |
-| `idempotency_key_invalid` | `--idempotency-key` 的值不是 UUID v4 格式。本次操作未生效。 | 提供 UUID v4 格式的值，或省略该参数。 |
-| `throttled` | 同一应用下，同一交易或余额读取在一秒内被调用超过 2 次。 | 稍等片刻后重试。CLI 会自动等待并最多重试读取操作 3 次。 |
+| `virtual_currency_conflict` | 在写入操作发送 `updated_at` 之后，货币已被更改。本次写入未生效。 | 使用 `get` 重新读取货币信息，然后重新决策。 |
+| `mapping_rules_not_expressible` | 该条目包含已弃用的字段，且已保存的映射规则中存在这些字段无法表达的规则，例如 `schedule` 规则。本次写入未生效。 | 使用 `get` 读取货币信息，并通过 `rules` 字段发送该条目。 |
+| `schedule_interval_longer_than_billing_period` | `schedule` 规则的 `interval` 超过了产品的结算周期，例如对周订阅使用了 `month`。本次写入未生效。 | 使用更短的 `interval`。 |
+| `invalid_date_range` | `transactions list` 的时间范围超过 366 天，或交易列表的结束时间早于开始时间。 | 使用更短的时间范围，或确保 `--date-from` 不晚于 `--date-to`。 |
+| `cursor_filters_mismatch` | 该游标属于另一个时间范围、其他筛选条件或其他时区的分页。 | 使用与第一页相同的参数请求下一页。 |
+| `invalid_cursor` | `--cursor` 的值不是来自 Adapty 的游标。 | 请从 `More rows:` 行或 `meta.pagination.next_cursor` 中复制游标。 |
+| `profile_does_not_exist` | 该应用中不存在此用户画像 ID 或客户用户 ID 对应的用户。已删除的用户无法通过客户用户 ID 查找。 | 请确认 ID 是否正确。如需读取已删除用户的交易记录或余额，请使用 `--profile`。 |
+| `profile_not_found` | `profiles transactions create` 未在应用中找到 `--profile` 指定 ID 对应的用户，或该用户已被删除。本次写入未生效。 | 请确认 ID 是否正确，以及该用户是否属于 `--app` 指定的应用。已删除用户的余额无法修正。 |
+| `insufficient_balance` | 扣款金额超过用户当前可用积分。错误信息中会注明该金额。本次写入未生效。 | 使用 `profiles balances get` 查询余额，扣款金额不得超过 `available` 积分数。 |
+| `balance_overflow` | 充值后余额将超过 Adapty 可存储的最大值。本次写入未生效。 | 减少充值金额。 |
+| `unknown_currency` | 该应用中不存在 `--currency-code` 指定代码对应的货币，且该代码区分大小写。本次写入未生效。 | 使用 `list` 查找正确代码，并保持大小写一致。 |
+| `idempotency_in_flight` | Adapty 尚未完成使用相同幂等键的首次修正操作。本次命令未更改任何内容，但首次修正仍可能被保存。 | 等待几秒后，使用相同的 `--idempotency-key` 重新执行相同命令。若连续出现 3 次此错误，请先通过 `profiles transactions list` 查看用户的交易记录后再决策。 |
+| `idempotency_key_invalid` | `--idempotency-key` 的值不是 UUID v4。本次写入未生效。 | 请提供 UUID v4，或省略该参数。 |
+| `throttled` | 同一应用下，同一笔交易或余额读取在一秒内被调用超过 2 次。 | 稍等片刻后重新执行命令。CLI 会自动等待并最多重试读取 3 次。 |
 
-Adapty 还会拒绝应用中第 21 种货币和应用已使用的货币代码，退出码为 4。在 `profiles transactions create` 中，Adapty 会拒绝超出 1 到 2147483647 范围的金额，以及与方向不匹配的操作，退出码为 4。错误会指明相关字段名称。
+Adapty 会拒绝不符合[映射限制](#list-and-read-currencies)的授权规则，返回 HTTP 状态码 400 和退出码 4，且不做任何更改。错误信息中会列出每个被拒绝的字段。例如，在 `mappings upsert` 中，字段 `upsert.0.subscription.rules.1.expires` 表示第一个条目（`subscription` 产品）中第二条规则的 `expires` 字段。在 `create` 中，字段名以 `mappings` 开头。使用 `--json` 时，可读取 `error_code` 字段获取原因，并查看每个字段的错误信息：
+
+| `error_code` | 原因 | 处理方式 |
+|---|---|---|
+| `mapping_requires_rules` | 该条目的 `rules` 字段为空列表。 | 至少发送一条规则，或直接省略该条目。 |
+| `trigger_not_allowed` | 规则的 `trigger` 值与产品类型不匹配，例如在订阅上使用 `purchase` 规则，或在一次性产品上使用 `schedule` 规则。 | 一次性产品使用 `purchase` 触发器，订阅使用 `purchase_or_renewal`、`free_period_start` 或 `schedule`。 |
+| `duplicate_rule_id` | 该条目的两条规则具有相同的 `id` 值。 | 为每条规则指定唯一的 `id` 值，或省略新规则的 `id` 字段。 |
+| `duplicate_schedule_interval` | 两条未停止的 `schedule` 规则具有相同的 `interval` 值。 | 每个间隔只保留一条 `schedule` 规则，或停止其中一条。 |
+| `rule_expires_conflict` | 相同触发器（`schedule` 规则除外）的规则具有不同的 `expires` 值。 | 为这些规则设置相同的 `expires` 值。如果积分需要以其他方式过期，可在订阅中添加 `schedule` 规则，或在一次性产品中以另一种货币发放积分。 |
+| `invalid_mapping_shape` | 该条目同时包含 `rules` 字段和已废弃字段（`credit_per_purchase`、`credit_per_cycle`、`expiring` 或 `credit_on_trial_start`），或既没有 `rules` 字段，也没有适用于其产品类型的已废弃字段。 | 只发送 `rules` 字段或已废弃字段之一，不可同时使用。 |
+| `invalid_rule_shape` | 规则包含与其触发器不匹配的字段：`schedule` 规则缺少 `credit_schedule` 字段，或在其外部包含 `amount` 或 `expires`；其他触发器的规则缺少 `amount` 字段或包含 `credit_schedule` 字段；或在非 `schedule` 规则上使用了 `stopped` 字段。 | 参照[映射文件](#add-or-change-mappings)使用对应触发器的字段。 |
+| `expires_type_not_allowed` | 该规则的触发器不支持其过期类型。例如，`purchase_or_renewal` 规则不支持 `duration` 过期类型。 | 省略 `expires` 字段，或使用该[触发器支持的](#list-and-read-currencies)过期类型。 |
+| `invalid_expires_value` | 过期值与其类型不匹配，例如持续时间为零、`period_end` 过期类型包含非 `null` 的 `value`、间隔数小于 1，或过期时间超过 9999 年。 | 提供该类型所接受的有效值。 |
+| `reserved_key` | 规则包含 Adapty 不支持的键：`amount_overrides` 或 `credit_schedule` 字段中的 `ends`。 | 删除该键。 |
+
+如果某个文件包含多个被拒绝的字段，错误信息会列出每个字段，且 `error_code` 为第一个拒绝项的代码。其他类型的拒绝（例如类型错误、未知的键或触发器、缺少必填键）的 `error_code` 值为 `base_error`。
+
+Adapty 还会拒绝在同一应用中添加第 21 种货币，以及应用中已存在的 code，退出码为 4。在 `profiles transactions create` 中，Adapty 会拒绝超出 1 到 2147483647 范围的金额，以及与方向不匹配的操作，退出码为 4。错误信息会指明相关字段名称。
 
 ### 如果写入结果未知 \{#if-the-result-of-a-write-is-unknown\}
 

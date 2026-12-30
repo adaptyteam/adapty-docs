@@ -322,13 +322,13 @@ Aynı flow'un birden fazla varyantta yer aldığı çapraz placement A/B testler
 
 Alan, satın alımın kredilediği her para birimi için bir nesne içeren bir dizidir. Nesneler `currency_code`'a göre sıralanır:
 
-| Alan | Tür | Açıklama |
-|:------------------|:----------------------|:------------|
-| **currency_code** | String | Sanal para biriminin kodu. |
-| **amount** | Integer | Satın alma işleminin hesaba yüklediği para birimi miktarı. |
-| **expires_at** | ISO 8601 tarih veya `null` | Ürün bağlantısında [kredi sona erme tarihi](create-virtual-currency#link-products) açıksa yüklenen miktarın ne zaman sona ereceği. Kredilerin sona erme tarihi yoksa `null`. |
+| Alan              | Tür                   | Açıklama |
+|:------------------|:----------------------|:---------|
+| **currency_code** | String                | Sanal para biriminin kodu. |
+| **amount**        | Integer               | Satın alma işleminin hesaba yüklediği para birimi miktarı. |
+| **expires_at**    | ISO 8601 date-time veya `null` | Yüklenen miktarın [sona erdiği](create-virtual-currency#link-products) UTC zamanı. Krediler sona ermiyorsa `null`. |
 
-Örneğin, süresi dolmayan 100 coin ve bir ay içinde süresi dolan 10 gem kredilendiren bir satın alma:
+Örneğin, sona ermeyen 100 coin ve bir ay içinde sona eren 10 gem yükleyen bir satın alma:
 
 ```json title="Json" showLineNumbers
 "virtual_currency_credits": [
@@ -337,35 +337,38 @@ Alan, satın alımın kredilediği her para birimi için bir nesne içeren bir d
 ]
 ```
 
-Satın alma hiçbir şey kredilendirmediyse event `virtual_currency_credits` içermez. Bu durum şunlar için geçerlidir:
+Adapty, olayın raporlanacak kredisi olmadığında `virtual_currency_credits` alanını atlar. Bu durumlar şunlardır:
 
 - Sanal para birimiyle ilişkilendirilmemiş ürünlerin satın alımları.
-- İadeler, `access_level_updated`, `subscription_active` ve `trial_active` dahil diğer tüm etkinlik türleri. Bir iade etkinliği, Adapty'nin geri aldığı kredileri göstermez.
+- Yalnızca [sabit bir programa göre](create-virtual-currency#scheduled-credit) kredi veren abonelik satın alımları (her gün, hafta veya ayda bir). Adapty bu kredileri satın almadan bağımsız olarak, kendi işlemleri olarak verir.
+- Geri ödemeler, `access_level_updated`, `subscription_active` ve `trial_active` dahil diğer tüm etkinlik türleri. Geri ödeme etkinliği, Adapty'nin geri aldığı kredileri göstermez.
 - [İçe aktardığınız](importing-historical-data-to-adapty) geçmiş veriler.
 
-Sandbox satın alımları da sanal para birimini kredilendirdiğinden, bu etkinliklerde ilgili alan bulunur. Bunları birbirinden ayırt etmek için `environment` kullanın.
+Sandbox satın alımları da aynı kuralları izler. Sandbox olaylarını tanımlamak için `environment` kullanın.
 
-Adapty, `virtual_currency_credits` değerini webhook'a ve [Amplitude](amplitude), [Mixpanel](mixpanel), [PostHog](posthog), [Braze](braze) ile [Branch](branch)'e dizi olarak gönderir. [Adjust](adjust) yalnızca string değerleri kabul ettiğinden, Adapty diziyi Adjust'a JSON string olarak gönderir. **Add virtual currency credits** seçeneği açık olduğunda, [Amazon S3](s3-exports) ve [Google Cloud Storage](google-cloud-storage) dışa aktarmaları diziyi events dosyasının son sütununa JSON olarak ekler. Dışa aktarmalarda, hiçbir şey kredilendirmeyen bir satın alma için `[]` değeri görünür. Firebase ve AppsFlyer gibi diğer entegrasyonlar sabit bir parametre kümesine sahip olduğundan bu alanı almaz.
+Adapty, her zamanlanmış kredii aboneliğin planına göre ayrı bir işlem olarak kaydeder. Bu nedenle, `virtual_currency_credits` zamanlanmış kredileri hiçbir zaman içermez; ilk ödemeyle gelen ilk kredi de dahil olmak üzere. Adapty, zamanlanmış bir kredi için herhangi bir olay göndermez. Zamanlanmış kredileri okumak için [işlem geçmişini](api-adapty/operations/listVirtualCurrencyTransactions), profilin [olay geçmişini](virtual-currency-balance#review-balance-changes-in-the-event-history) veya sanal para birimi dışa aktarımını [Amazon S3](s3-exports#virtual-currency-transactions) ya da [Google Cloud Storage](google-cloud-storage#virtual-currency-transactions) üzerinden kullanabilirsiniz.
+
+Adapty, `virtual_currency_credits` değerini webhook'a ve [Amplitude](amplitude), [Mixpanel](mixpanel), [PostHog](posthog), [Braze](braze) ile [Branch](branch)'e dizi olarak gönderir. [Adjust](adjust) yalnızca string değerleri kabul ettiğinden, Adapty diziyi Adjust'a JSON string olarak gönderir. **Add virtual currency credits** seçeneği açıkken, [Amazon S3](s3-exports) ve [Google Cloud Storage](google-cloud-storage) dışa aktarmaları diziyi events dosyasının son sütununa JSON olarak ekler. Events dosyasında, raporlanabilir kredisi olmayan bir satın alma için `[]` değeri görünür. Firebase ve AppsFlyer gibi diğer entegrasyonlar sabit bir parametre kümesine sahip olduğundan bu alanı almaz.
 
 :::warning
-Bir kullanıcının bakiyesini bu olaylardan hesaplamayın. `virtual_currency_credits` yalnızca bir satın almanın kredilediği miktarı gösterir. Diğer işlemler de bakiyeyi etkiler: harcamalar, süresi dolmalar ve sunucu taraflı API aracılığıyla verdiğiniz krediler. Örneğin, süresi dolan kredili bir abonelik yenilendiğinde, önceki döneme ait kullanılmayan krediler ayrı bir işlemde sona erer ve yenileme olayı yalnızca yeni kredileri gösterir. Güncel bakiyeyi almak için [Sanal para birimi bakiyelerini listele](api-adapty/operations/listVirtualCurrencyBalances) yöntemini kullanın.
+Kullanıcının bakiyesini bu olaylardan hesaplamayın. Güncel bakiyeyi almak için [Sanal para birimi bakiyelerini listele](api-adapty/operations/listVirtualCurrencyBalances) kullanın. `virtual_currency_credits` yalnızca bir satın almanın yüklediği miktarı gösterir; harcamalar, son kullanma tarihleri, zamanlanmış yüklemeler ve sunucu taraflı API aracılığıyla verdiğiniz yüklemeler gibi diğer işlemler de bakiyeyi değiştirir.
 :::
 
-#### Vergi ve gelir olayı için ek özellikler \{#additional-tax-and-revenue-event-properties\}
+#### Ek vergi ve gelir olayı özellikleri \{#additional-tax-and-revenue-event-properties\}
 
-Aşağıdaki vergi ve gelirle ilgili olay özellikleri, yalnızca belirli olay türleri için geçerli olan ek alanlardır. Bu, listelenen olay türlerinin [Çoğu olay türü için olay özellikleri](webhook-event-types-and-fields#for-most-event-types) alanlarını ve aşağıda listelenen ek alanları içerdiği anlamına gelir.
+Aşağıdaki vergi ve gelirle ilgili etkinlik özellikleri, yalnızca belirli etkinlik türleri için geçerli olan ek alanlardır. Bu, listelenen etkinlik türlerinin [Çoğu etkinlik türü için etkinlik özellikleri](webhook-event-types-and-fields#for-most-event-types) ile birlikte aşağıda listelenen ekstra alanları içerdiği anlamına gelir.
 
-Vergi ve gelir olay özelliklerine sahip olay türleri:
+Vergi ve gelir etkinlik özelliklerine sahip etkinlik türleri:
 
 - `subscription_renewed`
-- `subscription_initial_purchase` (`subscription_started` ile aynı event)
+- `subscription_initial_purchase` (`subscription_started` ile aynı etkinlik)
 - `subscription_refunded`
 - `non_subscription_purchase`
 - `non_subscription_purchase_refunded`
 - `trial_started`
 - `trial_converted`
 
-Bu listedeki diğer eventlerin aksine, `subscription_refunded` ve `non_subscription_purchase_refunded` tahsil edilen tutarı raporlamaz. `price_usd` ve `price_local` dahil gelir özellikleri, iade edilen tutarı (negatif olarak) içerir.
+Diğer olayların aksine, `subscription_refunded` ve `non_subscription_purchase_refunded` olayları tahsil edilen tutarı bildirmez. `price_usd` ve `price_local` gibi gelir özellikleri, iade edilen tutarı (negatif değer olarak) içerir.
 
 | Alan                  | Tür   | Açıklama                                                     |
 | :-------------------- | :---- | :----------------------------------------------------------- |

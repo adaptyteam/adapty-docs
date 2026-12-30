@@ -1384,13 +1384,13 @@ paths:
     post:
       summary: 创建虚拟货币交易
       description: |
-        在单个原子事务中为用户画像中的一种或多种虚拟货币进行充值或扣款。使用正数 `amount` 进行充值（授予），使用负数 `amount` 进行扣款（消费）。所有条目同时生效——如果任何一条失败，则全部不生效。
+        在单个原子事务中为用户画像的一种或多种虚拟货币进行充值或扣款。使用正数 `amount` 表示充值（授予），负数 `amount` 表示扣款（消费）。所有条目同时生效——若任意条目失败，则全部不生效。
 
-        余额范围为 0 到 2147483647（最大有符号 32 位整数）。如果充值后余额将超过 2147483647，则失败并返回 `balance_overflow`。
+        余额范围为 0 到 2147483647（最大有符号 32 位整数）。若充值后余额将超过 2147483647，则返回 `balance_overflow` 失败。
 
-        每个货币代码在单次请求中只能出现一次。通过此端点进行的充值始终创建永不过期的余额。
+        每个货币代码在单次请求中只能出现一次。若要使某条目的充值额度过期，请在该条目中添加 `expires` 字段，指定一个具体日期时间或时长（例如 30 天）。充值额度过期后，用户将无法继续消费剩余额度，Adapty 随后会将其从 `balance` 中移除。
 
-        要使交易可用于虚拟货币数据分析，请使用 `operation` 和 `feature` 对其进行标记。所有标记字段均为可选：仅包含 `items` 和 `metadata` 的请求将以 `operation: null` 保存。
+        若要使交易在虚拟货币数据分析中可用，请使用 `operation` 和 `feature` 字段为其打标签。所有标签字段均为可选：仅含 `items` 和 `metadata` 的请求将以 `operation: null` 保存。
       operationId: createVirtualCurrencyTransaction
       tags:
         - Virtual Currency
@@ -1402,13 +1402,13 @@ paths:
           required: false
           schema:
             type: string
-          description: 您系统中客户的唯一 ID。`adapty-customer-user-id` 和 `adapty-profile-id` 二选一必填。
+          description: 您系统中客户的唯一 ID。`adapty-customer-user-id` 和 `adapty-profile-id` 二者必填其一。
         - name: adapty-profile-id
           in: header
           required: false
           schema:
             type: string
-          description: 您系统中用户画像的唯一 ID。如果您使用的是匿名用户画像，这是最佳选择。`adapty-customer-user-id` 和 `adapty-profile-id` 二选一必填。
+          description: 您系统中用户画像的唯一 ID。若您使用匿名用户画像，推荐使用此字段。`adapty-customer-user-id` 和 `adapty-profile-id` 二者必填其一。
         - name: Idempotency-Key
           in: header
           required: false
@@ -1416,9 +1416,9 @@ paths:
             type: string
             format: uuid
           description: |
-            可选。对于新交易，生成一个 UUID v4 并通过 `Idempotency-Key` 发送。请保存该密钥及首次请求的时间。新密钥或过期密钥可能导致第二次充值或扣款。
+            可选。对于新交易，请生成一个 UUID v4 并通过 `Idempotency-Key` 发送。请保存该密钥及首次请求的时间。使用新密钥或已过期的密钥可能导致重复充值或扣款。
 
-            Adapty 将成功结果最多保存一小时。若要在首次请求后一小时内重试，请为同一应用中的同一用户画像发送相同的密钥和请求体。已保存的结果将返回 HTTP 201，不会再次更改余额。如果 Adapty 有该密钥但没有结果，重试将返回 [HTTP 409 `idempotency_in_flight`](/docs/ss-409#idempotency_in_flight)。
+            Adapty 将成功结果保存最长一小时。若要在首次请求后一小时内重试，请对同一应用中的同一用户画像发送相同的密钥和请求体。已保存的结果将返回 HTTP 201，且不会再次更改余额。若 Adapty 存有该密钥但尚无结果，重试将返回 [HTTP 409 `idempotency_in_flight`](/docs/ss-409#idempotency_in_flight)。
       requestBody:
         required: true
         content:
@@ -1437,15 +1437,38 @@ paths:
                   customer_placement_id: level-complete
                   reference_id: session_7781
               credit:
-                summary: 以奖励形式授予（充值）一种货币
+                summary: 以奖励方式授予（充值）一种货币
                 value:
                   items:
                     - currency_code: COINS
                       amount: 500
                   operation: reward
                   feature: welcome
+              credit_with_expiry:
+                summary: 授予（充值）一种货币并设置到期日期
+                description: 请将示例日期替换为未来的日期和时间。
+                value:
+                  items:
+                    - currency_code: COINS
+                      amount: 100
+                      expires:
+                        type: date
+                        value: '2027-02-01T00:00:00Z'
+                  operation: reward
+                  feature: daily_bonus
+              credit_with_duration:
+                summary: 授予（充值）一种货币并设置 30 天后到期
+                value:
+                  items:
+                    - currency_code: COINS
+                      amount: 100
+                      expires:
+                        type: duration
+                        value: P30D
+                  operation: reward
+                  feature: daily_bonus
               store_purchase_credit:
-                summary: 为您的后端处理的购买充值代币
+                summary: 为后端处理的购买充值金币
                 value:
                   items:
                     - currency_code: COINS
@@ -1454,7 +1477,7 @@ paths:
                   store: app_store
                   store_transaction_id: '2000001218103228'
               multi_currency:
-                summary: 同时扣减两种货币
+                summary: 同时扣款两种货币
                 value:
                   items:
                     - currency_code: GOLD
@@ -1472,7 +1495,7 @@ paths:
                   operation: exchange
       responses:
         '201':
-          description: 交易已创建。响应体为已创建的交易，格式与交易历史记录中的条目相同，另附交易后余额。
+          description: 交易已创建。响应体为已创建的交易，格式与交易历史记录中的条目相同，并附带交易后的余额信息。
           content:
             application/json:
               schema:
@@ -1502,11 +1525,11 @@ paths:
                     available: 90
         '400':
           description: |
-            请求无效。`error_code` 字段标识原因：
+            请求无效。`error_code` 字段指明原因：
 
-            - `validation_error` — 请求体或请求头无效。例如，标记字段格式错误、`items` 为空或超过 20 条、`amount` 为 0 或超出 int32 范围、货币代码重复、`metadata` 不符合约束条件，或未发送 `adapty-profile-id` 也未发送 `adapty-customer-user-id`。`errors[].source` 指明字段名称。对于跨多个字段的检查（例如发送了 `store` 但未发送 `store_transaction_id`），`source` 为空字符串。
+            - `validation_error` — 请求体或请求头无效。例如，标签字段格式不正确，`items` 为空或超过 20 条，`amount` 为 0 或超出 int32 范围，货币代码重复，`metadata` 不符合约束条件，`expires` 违反规则，或未发送 `adapty-profile-id` 也未发送 `adapty-customer-user-id`。`errors[].source` 指明具体字段。对于跨多个字段的校验（例如发送了 `store` 但未发送 `store_transaction_id`），`source` 为空字符串。
             - `parse_error` — 请求体不是有效的 JSON。
-            - `idempotency_key_invalid` — `Idempotency-Key` 不是 UUID v4。
+            - `idempotency_key_invalid` — `Idempotency-Key` 不是 UUID v4 格式。
             - `unknown_currency` — 该货币未在应用中配置。
             - `unknown_store` — `store` 是未在应用中配置的自定义商店。
             - `insufficient_balance` — 扣款金额超过可用余额。
@@ -1557,9 +1580,9 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: |
-            Adapty 收到了针对该用户画像使用相同 `Idempotency-Key` 的另一个请求，但没有可返回的结果。原始请求可能已更改余额。
+            Adapty 收到了该用户画像使用相同 `Idempotency-Key` 的另一个请求，但尚无结果可返回。原始请求可能已更改余额。
 
-            新密钥或过期密钥可能导致第二次充值或扣款。请等待响应头 `Retry-After` 中指定的秒数。如果距首次请求不足一小时，请使用相同密钥和请求体为同一用户画像重试。HTTP 201 将返回交易及其余额变化。如果已超过一小时，或再次收到 [`idempotency_in_flight`](/docs/ss-409#idempotency_in_flight)，请停止重试并[查询该用户画像的交易记录](/docs/api-adapty/operations/listVirtualCurrencyTransactions)。
+            使用新密钥或已过期的密钥可能导致重复充值或扣款。请等待响应头 `Retry-After` 中指定的秒数。若距首次请求未超过一小时，请对同一用户画像使用相同密钥和请求体重试。HTTP 201 将返回交易及其余额变动信息。若已超过一小时，或再次收到 [`idempotency_in_flight`](/docs/ss-409#idempotency_in_flight)，请停止重试并[查询该用户画像的交易记录](/docs/api-adapty/operations/listVirtualCurrencyTransactions)。
           headers:
             Retry-After:
               description: 重试请求前需等待的秒数。
@@ -1578,17 +1601,17 @@ paths:
                 status_code: 409
         '429':
           description: |
-            请求过于频繁。超出了单个应用或全局的请求频率限制（`error_code` 为 `rate_limited`）。默认限制为每个应用每分钟 600 次请求，全局每分钟 6000 次请求。
+            请求过于频繁。超出了单个应用或全局的速率限制（`error_code` 为 `rate_limited`）。默认限制为每个应用每分钟 600 次请求，全局每分钟 6000 次请求。
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '500':
-          description: 内部服务器错误
+          description: 服务器内部错误
     get:
-      summary: 获取虚拟货币交易记录
+      summary: 获取虚拟货币交易列表
       description: |
-        返回用户画像的虚拟货币交易历史记录，按最新优先排序。结果使用游标分页：当响应中包含非空的 `pagination.next_cursor` 时，将其作为 `cursor` 查询参数传回以获取下一页。
+        返回用户画像的虚拟货币交易历史记录，按时间倒序排列。结果使用游标分页：当响应中包含非空的 `pagination.next_cursor` 时，将其作为 `cursor` 查询参数传回以获取下一页。
       operationId: listVirtualCurrencyTransactions
       tags:
         - Virtual Currency
@@ -1600,25 +1623,25 @@ paths:
           required: false
           schema:
             type: string
-          description: 您系统中客户的唯一 ID。`adapty-customer-user-id` 和 `adapty-profile-id` 二选一必填。
+          description: 您系统中客户的唯一 ID。`adapty-customer-user-id` 和 `adapty-profile-id` 二者必填其一。
         - name: adapty-profile-id
           in: header
           required: false
           schema:
             type: string
-          description: 您系统中用户画像的唯一 ID。如果您使用的是匿名用户画像，这是最佳选择。`adapty-customer-user-id` 和 `adapty-profile-id` 二选一必填。
+          description: 您系统中用户画像的唯一 ID。若您使用匿名用户画像，推荐使用此字段。`adapty-customer-user-id` 和 `adapty-profile-id` 二者必填其一。
         - name: currency_code
           in: query
           required: false
           schema:
             type: string
-          description: 将历史记录筛选为单一虚拟货币代码。
+          description: 按单一虚拟货币代码筛选历史记录。
         - name: cursor
           in: query
           required: false
           schema:
             type: string
-          description: 上一次响应中 `pagination.next_cursor` 返回的不透明分页游标。省略则获取第一页。
+          description: 上一次响应中 `pagination.next_cursor` 返回的不透明分页游标。获取第一页时省略此参数。
         - name: limit
           in: query
           required: false
@@ -1627,10 +1650,10 @@ paths:
             default: 50
             minimum: 1
             maximum: 100
-          description: 每页返回的最大交易数量。默认为 50。
+          description: 每页返回的最大交易数量，默认为 50。
       responses:
         '200':
-          description: 交易历史记录返回成功
+          description: 成功返回交易历史记录
           content:
             application/json:
               schema:
@@ -1667,6 +1690,27 @@ paths:
                     store: app_store
                     store_transaction_id: '2000001218103228'
                     created_at: '2026-05-22T18:05:12Z'
+                  - transaction_id: 0190e8a0-7d31-7a42-9c5e-5b8f2e1d3a77
+                    transaction_type: scheduled_credit
+                    items:
+                      - currency_code: COINS
+                        amount: 20
+                        balance_after: 11450
+                        expires_at: 2026-06-19T10:00:00.000000+0000
+                    metadata:
+                      source: scheduled_credit
+                      vendor_transaction_id: '2000001218100117'
+                    operation: top_up
+                    feature: null
+                    customer_placement_id: null
+                    reference_id: null
+                    is_sandbox: false
+                    store: app_store
+                    store_transaction_id: '2000001218100117'
+                    slot_index: 3
+                    scheduled_at: '2026-05-22T10:00:00Z'
+                    is_top_up: false
+                    created_at: '2026-05-22T10:00:41Z'
                   - transaction_id: 0190e5c0-3f18-7b9a-9e6d-44a1c8b27e03
                     transaction_type: subscription_renewal
                     items:
@@ -1686,7 +1730,7 @@ paths:
                   next_cursor: MjAyNi0wNS0yMFQwOTowMDowMFowMTkwZTVjMC0zZjE4LTdiOWEtOWU2ZC00NGExYzhiMjdlMDM=
         '400':
           description: |
-            请求无效。`error_code` 字段标识原因：
+            请求无效。`error_code` 字段指明原因：
 
             - `validation_error` — `limit` 超出 1–100 范围，或未发送 `adapty-profile-id` 也未发送 `adapty-customer-user-id`。
             - `invalid_cursor` — `cursor` 值无法解析。
@@ -1707,12 +1751,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '500':
-          description: 内部服务器错误
+          description: 服务器内部错误
   /api/v2/server-side-api/vc/balances/:
     get:
       summary: 列出虚拟货币余额
       description: |
-        返回某个用户画像中所有虚拟货币的当前余额。如果应用没有虚拟货币，则 `data` 为空数组。
+        返回某个用户画像中每种虚拟货币的当前余额。如果应用没有虚拟货币，`data` 为空数组。
       operationId: listVirtualCurrencyBalances
       tags:
         - Virtual Currency
@@ -1761,6 +1805,7 @@ paths:
                       expiring:
                         - amount: 3000
                           expires_at: 2026-12-24T10:00:00.000000+0000
+                          source_class: included
                       expiring_later: 0
                       expired: 0
                   - code: ENERGY
@@ -3415,7 +3460,7 @@ components:
           type: array
           minItems: 1
           maxItems: 20
-          description: 以原子方式应用的余额调整。每个货币代码只能出现一次。
+          description: 以原子方式应用的余额调整。每种货币代码只能出现一次。
           items:
             $ref: '#/components/schemas/VirtualCurrencyBalanceAdjustment'
         metadata:
@@ -3424,7 +3469,7 @@ components:
           additionalProperties:
             type: string
           description: |
-            与交易一同存储的可选键值对。最多 5 个键。每个键须匹配 `^[a-z0-9_]{1,30}$`，每个值最多 200 个字符。
+            随交易存储的可选键值对。最多 5 个键。每个键需匹配 `^[a-z0-9_]{1,30}$`，每个值最多 200 个字符。
         operation:
           type: string
           enum:
@@ -3439,40 +3484,65 @@ components:
             - migration
             - adjustment
           description: |
-            交易的业务含义。大多数集成只需用到四个值：`spend`、`spend_reversal`、`reward`、`reward_reversal`。若省略，交易将被保存并以 `operation: null` 返回。
+            交易的含义。大多数集成只需四个值：`spend`、`spend_reversal`、`reward`、`reward_reversal`。若省略，交易将被保存并以 `operation: null` 返回。
 
 
-            各值说明：`top_up` — 因购买、订阅或试用而充入的虚拟货币；`refund` — 因退款而扣回的虚拟货币；`spend` — 用于购买功能或内容所花费的虚拟货币；`spend_reversal` — 因操作失败（如生成失败）而退还的虚拟货币；`reward` — 奖励、赠送或客服补偿；`reward_reversal` — 收回已发放的奖励；`exchange` — 在同一交易中进行货币兑换，items 中含有正负两种符号；`expiry` — 已过期的虚拟货币；`migration` — 从您自有系统迁移的余额；`adjustment` — 应用内经济体系之外的技术性余额修正。
+            值说明：`top_up` — 因购买、订阅、定期充值或试用而充入的虚拟币；`refund` — 因退款而扣回的虚拟币；`spend` — 用于购买功能或内容所花费的虚拟币；`spend_reversal` — 因操作失败（如生成失败）而退还的虚拟币；`reward` — 奖励、赠送或客服补偿；`reward_reversal` — 被收回的奖励；`exchange` — 单笔交易中不同货币之间的兑换，items 中含正负两种符号；`expiry` — 已过期的虚拟币；`migration` — 从您自有系统迁移的余额；`adjustment` — 应用内经济体系之外的技术性余额修正。
         feature:
           type: string
           description: |
-            虚拟货币的消耗用途或发放原因。一个单词，可选带一个点号分隔的子类型：须匹配 `^[a-zA-Z0-9_]{1,32}(\.[a-zA-Z0-9_]{1,32})?$`。按原样存储，区分大小写。不要在此编码价格、等级、版本或实验变体。示例：`power_up.extra_life`。
+            虚拟币的消费用途或发放原因。一个单词，可选带一个点号分隔的子类型，须匹配 `^[a-zA-Z0-9_]{1,32}(\.[a-zA-Z0-9_]{1,32})?$`。按原样存储，区分大小写。请勿编码价格、等级、版本或实验变体。示例：`power_up.extra_life`。
         customer_placement_id:
           type: string
           description: |
-            应用内发生该操作的屏幕或版位的 ID。此为您自己的 ID，而非 Adapty 版位 ID。须匹配 `^[a-zA-Z0-9_.-]{1,128}$`。按原样存储。示例：`onboarding-step-3`。
+            应用中发生本次操作的页面或版位 ID。这是您自己的 ID，而非 Adapty 版位 ID。须匹配 `^[a-zA-Z0-9_.-]{1,128}$`。按原样存储。示例：`onboarding-step-3`。
         reference_id:
           type: string
           description: |
-            您系统中相关对象的 ID，例如某次生成任务、某项奖励或某个支持工单。1–128 个字符；控制字符、BIDI 字符及零宽字符将被拒绝。请勿在此存储个人数据。示例：`ticket_48213`。
+            您系统中相关对象的 ID，例如生成的图片、奖励或工单。1–128 个字符；包含控制字符、双向文字字符或零宽字符的内容将被拒绝。请勿在此处存储个人数据。示例：`ticket_48213`。
         is_sandbox:
           type: boolean
           default: false
-          description: 在测试期间发放虚拟货币时，请设置为 `true`。
+          description: 测试期间发放的虚拟币请设置为 `true`。
         store:
           type: string
           description: |
-            该交易所对应购买行为的商店：`app_store`、`play_store`、`stripe`、`paddle`、`funnelfox-billing`，或在应用中配置的自定义商店 ID。最多 30 个字符。需与 `store_transaction_id` 一同传入。
+            本次交易所关联购买的商店：`app_store`、`play_store`、`stripe`、`paddle`、`funnelfox-billing`，或在应用中配置的自定义商店 ID。最多 30 个字符。需与 `store_transaction_id` 一同发送。Adapty 会将该键值对与交易一起保存，并在交易历史和虚拟货币导出中返回，以便您将这些充值与对应购买进行匹配。
 
             仅 Set transaction 接受 `billing` 和 `funnelfox_billing` 作为 `funnelfox-billing` 的别名。
 
-            当 App Store、Google Play、Stripe、Paddle 或 FunnelFox Billing 对某笔购买进行全额退款时，Adapty 将收回您的后端为该购买向用户发放的虚拟货币。Adapty 通过用户画像和 `store_transaction_id` 匹配对应的虚拟货币记录，且仅收回用户尚未消耗的部分。对于自定义商店的退款，您的后端需自行处理虚拟货币的收回。
+            商店对该购买的退款不会改变通过本接口已发放的虚拟币。如需在退款后收回虚拟币，请通过新建一笔交易进行扣减。
         store_transaction_id:
           type: string
           description: |
-            该购买行为的商店交易 ID。最多 50 个字符。此字段仅作为参考：Adapty 不会验证其是否存在或唯一。需与 `store` 一同传入。
+            该购买的商店交易 ID。最多 50 个字符。Adapty 按原样保存，不会在商店中查询该购买，也不验证 ID 是否唯一。需与 `store` 一同发送。
       required:
         - items
+    VirtualCurrencyGrantExpires:
+      type: object
+      description: |
+        该项目的积分何时过期。仅在充值（正数 `amount`）时发送。若不设置 `expires`，积分永不过期。没有最短期限限制。每笔交易的每个项目均有其各自的 `expires`。
+
+        - 对于 `type: date`，将 `value` 设置为带有 UTC 偏移量或 `Z` 的未来 ISO 8601 日期时间。例如，`2027-01-31T16:00:00-08:00` 与 `2027-02-01T00:00:00Z` 表示同一时刻。Adapty 以 UTC 格式存储并返回该时刻。
+        - 对于 `type: duration`，将 `value` 设置为以整年、整月、整周或整天表示的正数 ISO 8601 持续时间，例如 `P30D` 或 `P1M`。Adapty 从授予时间开始计算持续时间。若目标月份中不存在对应的日期，则积分将在该月最后一天过期。
+
+        若任意项目的 `expires` 无效，Adapty 将返回 `validation_error` 且不进行任何余额变更。无效情况包括：在扣款时设置 `expires`、日期早于或等于当前时间，以及无效的持续时间格式。
+      properties:
+        type:
+          type: string
+          enum:
+            - date
+            - duration
+          description: '`value` 的表示形式。'
+        value:
+          type: string
+          description: 对于 `date`，为带有 UTC 偏移量的 ISO 8601 日期时间；对于 `duration`，为以整数日历单位表示的正数 ISO 8601 持续时间。
+      required:
+        - type
+        - value
+      example:
+        type: duration
+        value: P30D
     VirtualCurrencyBalanceAdjustment:
       type: object
       properties:
@@ -3483,7 +3553,9 @@ components:
           type: integer
           format: int32
           description: |
-            要应用的金额。正值表示充入（授予）货币；负值表示扣除（消费）货币。不能为零。
+            要应用的数量。正值表示充值（授予）该货币；负值表示扣除（消耗）该货币。不能为零。
+        expires:
+          $ref: '#/components/schemas/VirtualCurrencyGrantExpires'
       required:
         - currency_code
         - amount
@@ -3587,7 +3659,7 @@ components:
         - expiry
     VirtualCurrencyBalanceExpiry:
       type: object
-      description: 余额按响应时刻的到期时间拆分。`non_expiring`、`expiring[].amount` 的总和、`expiring_later` 以及 `expired` 之和等于 `balance`。
+      description: 响应时刻按到期时间拆分的余额。`non_expiring`、`expiring[].amount` 的总和、`expiring_later` 以及 `expired` 之和等于 `balance`。
       properties:
         non_expiring:
           type: integer
@@ -3596,19 +3668,19 @@ components:
           description: 永不过期的积分。
         expiring:
           type: array
-          description: 即将到期的积分，按到期时间分组，最早到期的排在最前。最多列出 10 个到期时间。超出 10 个到期时间的积分汇总至 `expiring_later`。
+          description: 即将过期的积分，按到期时间和 `source_class` 分组，最早到期的排在最前。最多列出 10 个分组。后续分组的积分汇总至 `expiring_later`，即使某个分组与最后一个已列出分组的到期时间相同亦如此。
           items:
             $ref: '#/components/schemas/VirtualCurrencyExpiringAmount'
         expiring_later:
           type: integer
           format: int32
           minimum: 0
-          description: 超出 `expiring` 中 10 个到期时间范围的即将到期积分。除非 `expiring` 已有 10 条记录，否则值为 0。
+          description: 超出 `expiring` 中 10 个分组的待过期积分。除非 `expiring` 已有 10 条记录，否则该值为 0。
         expired:
           type: integer
           format: int32
           minimum: 0
-          description: 已超过到期时间但仍计入 `balance` 的积分。用户无法使用这些积分，Adapty 会在数分钟内将其从 `balance` 中移除，因此该值通常为 0。
+          description: 已超过到期时间但仍计入 `balance` 的积分。用户无法消费这些积分，Adapty 稍后会将其从 `balance` 中移除。
       required:
         - non_expiring
         - expiring
@@ -3624,11 +3696,19 @@ components:
           description: 在 `expires_at` 时到期的积分数量（除非用户在此之前将其消费）。
         expires_at:
           type: string
-          description: 这些积分到期的最晚时间，以 UTC 表示。在该时间段结束之前续订订阅，或发生退款，均可能导致积分提前被移除。
+          description: 这些积分的到期时间（UTC）。对于订阅积分，宽限期可延长到期时间。提前续订可能导致周期末积分提前到期，退款可能导致积分在到期前被移除。
           example: 2026-12-24T10:00:00.000000+0000
+        source_class:
+          type: string
+          enum:
+            - included
+            - purchased
+          description: |
+            这些积分的来源。`included`：订阅积分（每次付款时、计划积分或免费期开始时产生），以及通过此 API 或在 Adapty 看板中授予的积分。`purchased`：一次性购买产品的积分。消费时优先扣除 `included` 积分，再扣除 `purchased` 积分。具有相同到期时间但不同类别的积分属于不同分组。
       required:
         - amount
         - expires_at
+        - source_class
     VirtualCurrencyTransactionsHistoryResponse:
       type: object
       description: 用户画像的虚拟货币交易记录分页列表。
@@ -3652,10 +3732,12 @@ components:
         transaction_type:
           type: string
           description: |
-            交易来源。可选值为 `store_purchase`、`subscription_renewal`、`trial_start`、`api_transaction`、`dashboard_transaction`、`refund` 或 `expiry`。
+            交易的来源。示例包括 `store_purchase`、`subscription_renewal`、`trial_start`、`scheduled_credit`、`api_transaction`、`dashboard_transaction`、`refund` 和 `expiry`。
+
+            `scheduled_credit` 是订阅按固定周期（每天、每周或每月）授予的积分，只要用户持续付费订阅即可获得。用户一次性付款完成的产品变更，也可在当前计费周期内授予带有 `is_top_up: true` 的 `scheduled_credit`。
         items:
           type: array
-          description: 此次交易中记录的各币种余额变动。
+          description: 本次交易中记录的各币种余额变动。
           items:
             $ref: '#/components/schemas/VirtualCurrencyBalanceChange'
         metadata:
@@ -3663,7 +3745,7 @@ components:
           nullable: true
           additionalProperties:
             type: string
-          description: 与交易一同存储的键值对（如有）。
+          description: 与交易一起存储的键值对（如有）。
         operation:
           type: string
           nullable: true
@@ -3679,36 +3761,50 @@ components:
             - migration
             - adjustment
           description: |
-            交易所代表的操作类型。Adapty 会在其自身创建的交易上自动设置该字段：`store_purchase`、`subscription_renewal` 和 `trial_start` 对应 `top_up`，`refund` 对应 `refund`，`expiry` 对应 `expiry`。对于 `dashboard_transaction`，该值为团队成员在 Adapty 看板中调整余额时所选择的操作。对于 `api_transaction`，该值为您传入的值；若未传入则为 `null`。
+            交易所代表的操作类型。Adapty 会在其自有交易上自动设置该字段：`store_purchase`、`subscription_renewal`、`trial_start` 和 `scheduled_credit` 对应 `top_up`，`refund` 对应 `refund`，`expiry` 对应 `expiry`。对于 `dashboard_transaction`，该值为团队成员在 Adapty 看板中调整余额时所选择的操作。对于 `api_transaction`，该值为您传入的值；若未传入，则为 `null`。
         feature:
           type: string
           nullable: true
-          description: 您传入的币种消费用途或发放原因。由 Adapty 创建的交易上该值为 `null`。
+          description: 积分的消耗用途或授予原因，取自您传入的值。由 Adapty 创建的交易该字段为 `null`。
         customer_placement_id:
           type: string
           nullable: true
-          description: 您传入的应用内页面或版位 ID。由 Adapty 创建的交易上该值为 `null`。
+          description: 您应用中的页面或版位 ID，取自您传入的值。由 Adapty 创建的交易该字段为 `null`。
         reference_id:
           type: string
           nullable: true
-          description: 您传入的系统中相关对象的 ID。由 Adapty 创建的交易上该值为 `null`。
+          description: 您系统中相关对象的 ID，取自您传入的值。由 Adapty 创建的交易该字段为 `null`。
         is_sandbox:
           type: boolean
           description: |
-            该交易是否为测试交易。对于由 Adapty 创建的交易，该值与对应商店购买的环境保持一致。对于 `api_transaction`，该值为您传入的值，默认为 `false`。
+            该交易是否为测试交易。对于 Adapty 创建的交易，该值与对应商店购买的环境一致。对于 `api_transaction`，该值为您传入的值，默认为 `false`。
         store:
           type: string
           nullable: true
           description: |
-            相关购买所在的商店。在 Adapty 根据商店事件（购买、续订、试用、退款）创建的交易以及携带购买引用的 `api_transaction` 上会设置该字段。
+            相关购买所属的商店。在购买、续订、试用、退款以及计划积分交易中设置，在带有购买引用的 `api_transaction` 中也会设置。
         store_transaction_id:
           type: string
           nullable: true
-          description: 相关购买的商店交易 ID。与 `store` 字段在相同交易上设置。
+          description: 相关购买的商店交易 ID。与 `store` 字段在相同交易类型中设置。对于 `scheduled_credit`，为支付该积分所对应账期的商店交易。
+        slot_index:
+          type: integer
+          nullable: true
+          minimum: 0
+          description: 对于 `scheduled_credit` 交易，表示该积分在订阅计划中所对应的计费周期编号，从 0 开始，依次递增。补充充值（top-up）的编号为用户变更产品时所处的计费周期编号。其他交易该字段为 `null`。
+        scheduled_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: 对于 `scheduled_credit`，为该计费周期积分的预定发放时间（UTC）。补充充值（top-up）的时间与其所在计费周期的积分时间相同。`created_at` 可能晚于该时间，例如商店延迟上报付款时。其他交易该字段为 `null`。
+        is_top_up:
+          type: boolean
+          nullable: true
+          description: 对于 `scheduled_credit`，补充充值为 `true`，其他计划积分为 `false`。当用户切换至计划积分更多的产品并一次性付款后，补充充值会为当前计费周期额外发放计划积分。其他交易该字段为 `null`。
         created_at:
           type: string
           format: date-time
-          description: 交易记录的时间。
+          description: 交易的记录时间。
       required:
         - transaction_id
         - transaction_type
@@ -3737,6 +3833,11 @@ components:
           minimum: 0
           maximum: 2147483647
           description: 本次交易应用后的货币余额。范围为 0 至 2147483647。
+        expires_at:
+          type: string
+          nullable: true
+          description: 入账时，所入账金额的到期时间（UTC）。若信用额度永不过期或为出账操作，则为 `null`。
+          example: 2026-06-19T10:00:00.000000+0000
       required:
         - currency_code
         - amount

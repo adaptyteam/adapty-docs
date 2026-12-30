@@ -1,16 +1,16 @@
 ---
-title: "Attribuer un solde initial"
-description: "Donnez aux nouveaux utilisateurs un solde de départ en devise virtuelle via l'API côté serveur, et rétroalimentez les utilisateurs existants lors du lancement d'une nouvelle devise."
-metadataTitle: "Attribuer un solde initial | Documentation Adapty"
+title: "Accorder un solde initial"
+description: "Donnez aux nouveaux utilisateurs un solde de départ en monnaie virtuelle via l'API côté serveur, et donnez aux utilisateurs existants un solde de départ lors du lancement d'une nouvelle devise."
+metadataTitle: "Accorder un solde initial | Documentation Adapty"
 ---
 
 :::link
-Article principal : [Devises virtuelles](virtual-currencies)
+Article principal : [Monnaies virtuelles](virtual-currencies)
 :::
 
-Chaque profil démarre avec un solde de 0 dans chaque devise, et les [produits liés](create-virtual-currency#link-products) n'accordent des crédits qu'à l'occasion d'un achat ou d'un renouvellement. Ainsi, un utilisateur qui n'a encore rien acheté ne reçoit jamais de crédits automatiquement.
+Chaque profil commence avec un solde de 0 dans chaque devise, et les [produits liés](create-virtual-currency#link-products) n'accordent des crédits qu'après l'achat d'un produit ou le début d'une période d'essai gratuite. Un utilisateur qui n'a effectué ni l'un ni l'autre ne reçoit donc jamais de crédits automatiquement.
 
-Vous pouvez toujours attribuer un solde de départ aux nouveaux utilisateurs : un bonus de bienvenue, une allocation d'essai gratuit ou un ensemble de vies. Accordez-le depuis votre backend via l'[API côté serveur](getting-started-with-server-side-api), après avoir identifié l'utilisateur.
+Vous pouvez tout de même attribuer un solde de départ aux nouveaux utilisateurs : un bonus de bienvenue, une allocation d'essai gratuit, ou un lot de vies. Accordez-le depuis votre backend via l'[API server-side](getting-started-with-server-side-api), après avoir identifié l'utilisateur.
 
 ## Accorder le solde à un nouvel utilisateur \{#grant-the-balance-for-a-new-user\}
 
@@ -60,9 +60,9 @@ Vous pouvez toujours attribuer un solde de départ aux nouveaux utilisateurs : u
     }
     ```
 
-    Les crédits accordés de cette façon n'expirent jamais, contrairement aux crédits par cycle d'un abonnement associé.
+    Pour que ces crédits expirent, ajoutez `expires` à leur entrée dans `items`, avec une date et heure précises ou une durée, par exemple 30 jours. Les crédits sans `expires` n'expirent jamais.
 
-   Les champs `operation` et `feature` sont optionnels. Avec `operation: reward` et `feature: welcome`, l'octroi est facile à identifier dans l'[historique des transactions](api-adapty/operations/listVirtualCurrencyTransactions) et à distinguer des crédits d'achat. Voir [Étiqueter les transactions](virtual-currencies#label-transactions).
+   Les champs `operation` et `feature` sont optionnels. Avec `operation: reward` et `feature: welcome`, l'attribution est facile à identifier dans l'[historique des transactions](api-adapty/operations/listVirtualCurrencyTransactions) et à distinguer des crédits issus d'achats. Voir [Étiqueter les transactions](virtual-currencies#label-transactions).
 
 3. **Enregistrez le résultat**. Après un HTTP 201, sauvegardez le `transaction_id` de la réponse dans l'enregistrement en attente et marquez l'attribution comme terminée. Lors des connexions ultérieures, ignorez les attributions déjà terminées.
 
@@ -76,17 +76,17 @@ Après un délai d'expiration ou une [HTTP 409 `idempotency_in_flight`](ss-409#i
 2. Si une heure s'est écoulée depuis la première requête, passez à l'étape 3. Sinon, réessayez avec la clé, le profil et le corps de requête d'origine. Si vous obtenez HTTP 201, enregistrez le `transaction_id`, marquez l'octroi comme terminé et arrêtez. Si Adapty renvoie le résultat sauvegardé, le solde ne change pas à nouveau.
 3. Si vous avez ignoré la nouvelle tentative ou n'avez toujours aucun résultat, arrêtez les tentatives. Dans l'[historique des transactions](api-adapty/operations/listVirtualCurrencyTransactions) du profil, comparez l'heure, la devise, le montant et les éventuels libellés avec la requête d'octroi d'origine. Si vous pouvez identifier l'octroi, enregistrez son `transaction_id` et marquez-le comme terminé. En cas de doute, contactez le support Adapty et attendez ses instructions.
 
-## Remplir les soldes des utilisateurs existants \{#backfill-existing-users\}
+## Donner un solde initial aux utilisateurs existants \{#backfill-existing-users\}
 
-Lorsque vous créez une devise, tous les profils existants démarrent à 0, et les [liens produits ne s'appliquent qu'à partir de ce moment](create-virtual-currency#link-products). Pour attribuer un solde de départ à vos utilisateurs actuels, effectuez un remplissage unique depuis votre backend.
+Quand vous créez une devise, tous les profils existants commencent à 0, et les [liens de produits ne s'appliquent qu'aux achats futurs](create-virtual-currency#link-products). Pour attribuer un solde initial à vos utilisateurs actuels, lancez un remplissage ponctuel depuis votre backend.
 
-1. Dans votre base de données, collectez les identifiants utilisateur clients auxquels accorder des devises.
-2. Pour chacun d'eux, appelez [Créer une transaction de devise virtuelle](api-adapty/operations/createVirtualCurrencyTransaction) comme indiqué ci-dessus. Il n'existe pas d'endpoint en masse : une requête accorde des devises à un seul profil, et une seule requête peut couvrir jusqu'à 20 devises pour ce profil.
-3. Conservez l'enregistrement par utilisateur de la section précédente au fur et à mesure, afin de pouvoir interrompre le traitement et le reprendre sans effectuer de double attribution.
-4. Respectez la limite de débit de 600 requêtes par minute par application. Une requête dépassant cette limite échoue avec `rate_limited`, donc réglez le débit du traitement et relancez les utilisateurs en échec.
+1. Dans votre propre base de données, collectez les identifiants utilisateur des clients qui reçoivent le solde de départ.
+2. Pour chacun d'eux, appelez [Créer une transaction en monnaie virtuelle](api-adapty/operations/createVirtualCurrencyTransaction) comme indiqué ci-dessus. Il n'existe pas d'endpoint en masse : une requête modifie le solde d'un seul profil, et une seule requête peut couvrir jusqu'à 20 devises pour ce profil.
+3. Conservez l'enregistrement par utilisateur de la section précédente au fur et à mesure, afin de pouvoir arrêter le traitement et le reprendre sans accorder les crédits deux fois.
+4. Respectez la limite de 600 requêtes par minute et par application. Une requête dépassant cette limite échoue avec `rate_limited` ; réglez donc le débit du traitement et relancez les utilisateurs en erreur.
 
 :::tip
-Ne remplissez rétroactivement que les utilisateurs que vous souhaitez cibler, par exemple ceux actifs ou payants. Les crédits accordés via l'API n'expirent jamais, donc le solde que vous attribuez maintenant reste sur le profil jusqu'à ce que l'utilisateur le dépense.
+N'accordez le solde initial qu'aux utilisateurs qui doivent le recevoir, par exemple les utilisateurs actifs ou payants. Les crédits sans `expires` restent sur le profil jusqu'à ce que l'utilisateur les dépense.
 :::
 
 ## Prochaines étapes \{#next-steps\}

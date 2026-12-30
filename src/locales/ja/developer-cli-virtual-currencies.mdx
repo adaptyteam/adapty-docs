@@ -55,17 +55,33 @@ adapty virtual-currencies get <currency-id> --app <app-id>
 
 | フィールド | 値 |
 |---|---|
-| `virtual_currency_id` | 通貨のID。他のコマンドはこれを引数として受け取ります。 |
-| `code` | サーバーサイドAPI、SDK、アナリティクスフィルターが使用するコード。変更はできません。 |
-| `name`、`description` | 表示名とオプションの説明。 |
+| `virtual_currency_id` | 通貨のID。他のコマンドはこれを引数として使用します。 |
+| `code` | サーバーサイドAPI、SDK、およびアナリティクスフィルターが使用するコード。変更はできません。 |
+| `name`, `description` | 表示名とオプションの説明。 |
 | `products_count` | この通貨を付与するプロダクトの数。 |
-| `updated_at` | 最終変更日時（ミリ秒単位）。[変更の消失に対する保護](#protection-against-lost-changes)に記載の通り、`--expected-updated-at` に指定して送信してください。 |
-| `mappings` | `get` のみ：通貨を付与するプロダクトと、各プロダクトのクレジット数。 |
+| `updated_at` | 最終変更時刻（ミリ秒単位）。[変更の消失を防ぐ仕組み](#protection-against-lost-changes)で説明されているように、`--expected-updated-at` に渡してください。 |
+| `mappings` | `get` や `mappings upsert` の出力など、1つの通貨の詳細にのみ表示されます。この通貨を付与するプロダクトと、各プロダクトの付与ルールが含まれます。 |
 
-1つのプロダクトが付与するクレジット数は、マッピングで設定します：
+マッピングは1つのプロダクトがどのようにクレジットを付与するかを設定するもので、付与ルールの一覧が `rules` フィールドに含まれています。各ルールにはトリガー、付与量、および任意の有効期限があります。保存済みのルールにはIDもあり、`id` フィールドに格納されています。
 
-- **`one-time`**: プロダクトの購入ごとに `credit_per_purchase` クレジットを付与します。
-- **`subscription`**: 有料期間ごとに `credit_per_cycle` クレジットを付与します。`expiring: true` を設定すると、サブスクリプションの更新または終了時に該当期間のクレジットが失効します。`credit_on_trial_start` はトライアル開始時に付与するクレジット数を指定します（付与しない場合は `null`）。
+| `trigger` | プロダクトタイプ | 付与量と有効期限 | 使用可能な `expires` タイプ |
+|---|---|---|---|
+| `purchase` | `one-time` | 購入ごとに `amount` クレジットを付与。 | `duration` |
+| `purchase_or_renewal` | `subscription` | 有料期間ごとに `amount` クレジットを付与。 | `period_end` |
+| `free_period_start` | `subscription` | 無料期間の開始時に `amount` クレジットを付与。 | `period_end` |
+| `schedule` | `subscription` | `credit_schedule` にて：ユーザーがサブスクリプションの支払いを続けている間、`interval`（`day`、`week`、または `month`）ごとに `amount` クレジットを付与。オプションの `expires` も指定可能。ルールに `stopped: true` を設定すると、以降のクレジット付与が停止する。 | `intervals` |
+
+`expires` フィールドのないルールは、有効期限のないクレジットを付与します。`expires` フィールドには以下のいずれかの形式を指定します：
+
+- `{"type": "duration", "value": "P12M"}`: 購入日から ISO 8601 形式の期間（年・月・週・日の単位）が経過するとクレジットが失効します。
+- `{"type": "period_end"}`: クレジットを付与した有料期間または無料期間の終了時に失効します。
+- `{"type": "intervals", "value": 4}`: 予定された時刻から 4 インターバル後にクレジットが失効します。
+
+Adapty は、ルールのトリガーが受け付けない有効期限タイプ、9999年以降に切れる `intervals` 有効期限、および商品の請求期間より長いインターバルを持つ `schedule` ルールを拒否します。
+
+マッピングには、同じトリガーを持つルールを複数設定できます。これらのルールのクレジットは合算されます。`schedule` ルール以外で同じトリガーを持つルールは、同じ有効期限を設定する必要があります。たとえば、一方が `period_end` で失効し、もう一方が期限なしの `purchase_or_renewal` ルールが2つあるマッピングは、Adapty に拒否されます。有効期限が異なるクレジットには、サブスクリプションに `schedule` ルールを追加するか、買い切り購入の場合は別の通貨でクレジットを付与してください。各インターバルにつき、停止していない `schedule` ルールは1つまで設定できます。
+
+フィールド `credit_per_purchase`、`credit_per_cycle`、`expiring`、`credit_on_trial_start` は非推奨です。代わりに `rules` フィールドを使用してください。読み取り時、これらのフィールドにはそれぞれ表示可能な範囲でルールの内容が入ります。たとえば `credit_per_purchase` は `purchase` ルールの金額を示しますが、有効期限は示しません。ルールを表示できない場合（例：`schedule` ルールを持つマッピングの場合）、読み取り結果は `null` になります。各アイテムは `rules` フィールドか非推奨フィールドのどちらか一方のみを返し、両方を同時には返しません。`mappings upsert` では、非推奨の `subscription` フィールドを持つアイテムは `credit_on_trial_start` フィールドも返し、値がない場合は `null` を返します。
 
 マッピングは、プロダクションおよびサンドボックス環境における次回の購入またはサブスクリプション更新時にクレジットを付与します。現在のサブスクライバーは次回の更新時にクレジットを受け取ります。既存ユーザーに今すぐクレジットを付与するには、サーバーサイド API を通じて[残高を付与](grant-initial-balance)してください。各設定の詳細については、[バーチャル通貨の作成](create-virtual-currency#link-products)を参照してください。
 
@@ -80,30 +96,34 @@ adapty virtual-currencies create --app <app-id> --code GEMS --name "Gems" \
   --description "Spent on hints" --file mappings.json
 ```
 
-`--code` には英字、数字、`_` が使用でき、最大32文字まで入力可能です。また、アプリ内で一意である必要があります。CLIは入力した文字のケースをそのまま保持しますが、ダッシュボードではコードが大文字に変換されます。そのため、`gems` と `GEMS` は異なるコードとして扱われます。ダッシュボードで作成した通貨と一致させるには、大文字を使用してください。サーバーサイドAPIおよびトランザクションや分析フィルターでも、同じケースのコードが必要です。`--name` は最大64文字、`--description` は最大256文字まで入力できます。`--file` は省略可能で、指定しない場合、その通貨にマッピングは設定されません。
+`--code` は英字・数字・`_` を使用でき、最大32文字で、アプリ内で一意である必要があります。CLIは入力した大文字・小文字をそのまま保持しますが、ダッシュボードはコードを大文字に変換します。つまり `gems` と `GEMS` は別のコードです。ダッシュボードで作成した通貨と一致させるには、大文字を使用してください。サーバーサイドAPIおよびトランザクション・分析フィルターでも、同じ大文字・小文字でコードを指定する必要があります。`--name` は最大64文字、`--description` は最大256文字です。`--file` は省略可能で、指定しない場合、その通貨にはマッピングが設定されません。
 
-マッピングファイルはJSONのリスト形式です。各アイテムはひとつのマッピングを表します。
+マッピングファイルはJSONリストです。各アイテムは、すべてのルールを含む完全なマッピングです。
 
 ```json title="mappings.json"
 [
   {
     "product_id": "<one-time-product-id>",
     "product_type": "one-time",
-    "credit_per_purchase": 100
+    "rules": [
+      { "trigger": "purchase", "amount": 100, "expires": { "type": "duration", "value": "P12M" } }
+    ]
   },
   {
-    "product_id": "<subscription-product-id>",
+    "product_id": "<monthly-subscription-product-id>",
     "product_type": "subscription",
-    "credit_per_cycle": 500,
-    "expiring": true,
-    "credit_on_trial_start": 50
+    "rules": [
+      { "trigger": "purchase_or_renewal", "amount": 500, "expires": { "type": "period_end" } },
+      { "trigger": "schedule", "credit_schedule": { "interval": "week", "amount": 20 } },
+      { "trigger": "free_period_start", "amount": 50 }
+    ]
   }
 ]
 ```
 
-`create` では `credit_on_trial_start` を省略できます。省略した場合、トライアル期間中はクレジットが付与されません。CLI はファイルの内容を送信前に検証します。ファイルが少なくとも1件のアイテムを含む JSON リストでない場合、CLI はコード 2 で終了します。
+新しいルールには `id` フィールドがありません。保存済みのルールを変更するには、`get` の出力から `id` の値をコピーしてください。ファイルにマッピングオブジェクトの空でない JSON リストが含まれていない場合、CLI はリクエストを送信する前にコード 2 で終了します。
 
-CLIは通貨を作成する前に、コード、マッピングされたプロダクト、そして通貨の削除やコードの変更ができないことを表示します。その後、[スクリプトとエージェントでの確認](#confirmation-in-scripts-and-agents)で説明されているように、承認を求めます。
+通貨を作成する前に、CLI はコード、マッピングされたプロダクト、および通貨の削除やコードの変更ができない旨を表示します。その後、[スクリプトとエージェントでの確認](#confirmation-in-scripts-and-agents)に記載されているように、承認を求めます。
 
 ## 名前や説明を変更する \{#change-the-name-or-the-description\}
 
@@ -115,26 +135,30 @@ adapty virtual-currencies update <currency-id> --app <app-id> --name "Gold gems"
 
 `update` は確認を求めません。再度 update を実行すれば元に戻せるためです。
 
-## マッピングを追加または変更する \{#add-or-change-mappings\}
+## マッピングの追加または変更 \{#add-or-change-mappings\}
 
 ```bash
 adapty virtual-currencies mappings upsert <currency-id> --app <app-id> --file mappings.json
 ```
 
-このファイルは[ファイルの作成](#create-a-currency)と同じ形式で、1～200件のアイテムを含みます。1つの通貨に設定できるマッピングは合計200件までです。各アイテムは対象プロダクトの既存マッピングを置き換えるか、マッピングが存在しないプロダクトに新規マッピングを追加します。`credit_on_trial_start`（不要な場合は`null`）を含む、各アイテムの全フィールドを必ず指定してください。Adaptyはアイテムを現在のマッピングにマージしません。フィールドが欠けていたり不明なフィールドがある場合、終了コード4でそのアイテムを拒否し、変更は一切行われません。ファイルに記載されていないマッピングはそのまま維持されます。`mappings upsert`でマッピングが削除されることはありません。
+このコマンドは、ファイル内の各マッピングを通貨に追加します。プロダクトにすでにマッピングが保存されている場合は、ファイル内のマッピングがすべてのルールごと上書きされます。ファイルの形式は [`create` のマッピングファイル](#create-a-currency) と同じで、マッピングは1件から200件まで指定できます。1つの通貨に設定できるマッピングの合計は最大200件です。
 
-変更を送信する前に、CLIは通貨を読み取り、変更される各プロダクトを表示します：
+`rules` フィールドには、プロダクトが保持するすべてのルールをリストし、保存済みの各ルールには `get` の出力から取得した `id` 値を指定します。リストから省略された保存済みルールは Adapty によって削除されます。ファイルを作成するには、`get` の出力から `product_id`、`product_type`、`rules` フィールドをコピーし、非推奨フィールドは除外します。ファイルに記載されていないプロダクトはマッピングが維持されます。マッピングにフィールドの欠落や不明なフィールドがある場合、CLI はコード 4 で終了し、Adapty は変更を保存しません。
 
-- 新しいマッピング：`new` とそのクレジット。
-- 変更されたマッピング：変更前後のクレジット（例：購入ごとまたは期間ごとに `30 → 50`）。`expiring` または `credit_on_trial_start` の変更も、変更前後の値が表示されます。アイテムの `product_type` は、そのプロダクトのタイプと一致している必要があります。`product_type` が変更されたマッピングは、Adapty が終了コード 4 で拒否します。
+変更を送信する前に、CLI は通貨を読み取り、変更されるプロダクトを表示します：
 
-## マッピングを削除する \{#remove-a-mapping\}
+- 新しいマッピングの場合、CLIは `new` と表示し、そのルールを要約します。
+- 変更されたマッピングの場合、CLIは変更前後のルールを要約します。非推奨フィールドを使用しているファイルの場合、CLIはクレジット量とそれらのフィールドへの変更を表示します。
+
+各マッピングの `product_type` の値はプロダクトと一致する必要があります。保存済みマッピングの `product_type` の値を変更すると、Adaptyはリクエストを拒否し、CLIはコード4で終了します。
+
+## マッピングの削除 \{#remove-a-mapping\}
 
 ```bash
 adapty virtual-currencies mappings delete <currency-id> --app <app-id> --product <product-id>
 ```
 
-削除後、そのプロダクトの購入ではこの通貨のクレジットが付与されなくなり、Adapty はトランザクションを記録しません。プロダクトがすでに付与したクレジットは、ユーザーの残高にそのまま残ります。プロダクトにマッピングが存在しない場合、Adapty は 404 エラーを返し、終了コード 4 で終了します。
+削除後、そのプロダクトの購入や更新ではこの通貨のクレジットが付与されなくなります。ただし、現在の有料期間の[スケジュール済みクレジット](create-virtual-currency#change-or-stop-a-scheduled-credit-rule)は、その期間が終了するまで引き続き付与されます。プロダクトがすでに付与したクレジットは、ユーザーの残高にそのまま残ります。プロダクトにマッピングが存在しない場合、Adapty は 404 エラーと終了コード 4 を返します。
 
 ## クレジットトランザクションの読み取り \{#read-credit-transactions\}
 
@@ -147,13 +171,15 @@ adapty virtual-currencies transactions list --app <app-id> \
 
 期間は必須で、最大366日間、両端の日を含みます。日付は `--timezone`（IANA タイムゾーン名）で指定したタイムゾーン、または指定しない場合はアプリのタイムゾーンが使用されます。`--currency-code`、`--operation`、`--feature`、および `--sandbox` か `--no-sandbox` でトランザクションをフィルタリングできます。操作の値については、[Operation](virtual-currencies#operation) を参照してください。
 
-1人のユーザーのトランザクションを読み取るには、`--profile` にAdaptyのプロファイルID、または `--customer-user-id` に独自のユーザーIDを指定します（両方は指定できません）：
+Adaptyは各[スケジュールクレジット](create-virtual-currency#scheduled-credit)を`scheduled_credit`タイプのトランザクションとして記録します。トランザクションには、サブスクリプションのスケジュールにおいてそのクレジットが対象とするインターバル番号が表示されます（最初のインターバルは0、2番目は1、以降同様）。
+
+1人のユーザーのトランザクションを読み取るには、`--profile`にAdaptyのプロファイルID、または`--customer-user-id`に独自のユーザーIDを指定してください（両方は指定不可）：
 
 ```bash
 adapty virtual-currencies profiles transactions list --app <app-id> --customer-user-id <user-id>
 ```
 
-ユーザーのトランザクション期間の指定は任意です。指定しない場合、CLIはそのユーザーのすべての履歴を読み取ります。同じフィルターと `--timezone` が使用できます。
+ユーザーのトランザクション期間は任意です。指定しない場合、CLIはユーザーの全履歴を読み取ります。同じフィルターと`--timezone`が使用できます。
 
 トランザクションは新しい順に表示されます。コマンドごとに1ページずつ出力され、デフォルトでは1ページに20件表示されます。`--page-size` で1〜100件に変更できます。対象期間にさらにトランザクションがある場合、テーブルの末尾に `More rows:` と次ページ取得用のコマンドが表示されます。同じフラグに加え、現在のページのカーソル値を `--cursor` で指定します。次ページを取得する際は、期間・フィルター・タイムゾーンを同じ値で実行してください。異なるフィルターでカーソルを使用すると、`cursor_filters_mismatch` エラーになります。`--json` を指定すると、Adapty のレスポンスがそのまま `data` と `meta` の形式で出力され、カーソルは `meta.pagination.next_cursor` から取得できます。
 
@@ -273,20 +299,39 @@ adapty virtual-currencies mappings upsert <currency-id> --app <app-id> \
 
 | `error_code` | 原因 | 対処方法 |
 |---|---|---|
-| `virtual_currency_conflict` | 書き込みで送った `updated_at` の読み取り後に通貨が変更されました。変更はありません。 | `get` で通貨を読み取り、再度判断してください。 |
-| `invalid_date_range` | `transactions list` の期間が366日を超えているか、トランザクションリストの期間の終了日が開始日より前です。 | より短い期間を使用するか、`--date-from` に `--date-to` より後の日付を指定しないようにしてください。 |
-| `cursor_filters_mismatch` | カーソルが別の期間、別のフィルター、または別のタイムゾーンを持つページのものです。 | 最初のページと同じフラグで次のページを実行してください。 |
-| `invalid_cursor` | `--cursor` の値がAdaptyのカーソルではありません。 | `More rows:` の行、または `meta.pagination.next_cursor` からカーソルをコピーしてください。 |
-| `profile_does_not_exist` | このプロファイルIDまたはカスタマーユーザーIDを持つユーザーがアプリに存在しません。削除されたユーザーはカスタマーユーザーIDでは見つかりません。 | IDが正しいか確認してください。削除されたユーザーのトランザクションや残高を読み取るには、`--profile` を使用してください。 |
-| `profile_not_found` | `profiles transactions create` で `--profile` のIDを持つアプリユーザーが見つからないか、ユーザーが削除されています。変更はありません。 | IDが正しいこと、およびユーザーが `--app` のアプリに属していることを確認してください。削除されたユーザーの残高は修正できません。 |
-| `insufficient_balance` | デビットがユーザーが現在使用できるクレジットより多いです。エラーにその金額が示されます。変更はありません。 | `profiles balances get` で残高を確認し、`available` クレジット以下の金額をデビットしてください。 |
-| `balance_overflow` | クレジットによって残高がAdaptyが保存できる最大値を超えます。変更はありません。 | より少ない金額をクレジットしてください。 |
-| `unknown_currency` | `--currency-code` に指定したコードを持つ通貨がアプリに存在しません。コードは大文字・小文字を区別します。変更はありません。 | `list` でコードを確認し、同じ大文字・小文字で指定してください。 |
-| `idempotency_in_flight` | Adaptyが同じべき等キーを持つ最初の修正をまだ完了していません。このコマンドは何も変更しませんでしたが、最初の修正はまだ保存される可能性があります。 | 数秒待ってから、同じ `--idempotency-key` で同じコマンドを再実行してください。このエラーが3回発生した場合は、判断する前に `profiles transactions list` でユーザーのトランザクションを確認してください。 |
+| `virtual_currency_conflict` | 書き込みで送信した `updated_at` の読み取り後に通貨が変更されました。変更はありません。 | `get` で通貨を読み取り、再度判断してください。 |
+| `mapping_rules_not_expressible` | アイテムに非推奨フィールドがあり、保存されたマッピングにはそれらのフィールドで表現できないルール（`schedule` ルールなど）が含まれています。変更はありません。 | `get` で通貨を読み取り、`rules` を使用してアイテムを送信してください。 |
+| `schedule_interval_longer_than_billing_period` | `schedule` ルールの `interval` がプロダクトの請求期間より長くなっています（例：週次サブスクリプションに `month` を指定）。変更はありません。 | より短い `interval` を使用してください。 |
+| `invalid_date_range` | `transactions list` の期間が366日より長いか、トランザクションリストの期間の終了日が開始日より前です。 | より短い期間を使用するか、`--date-from` に `--date-to` より後の日付を指定しないようにしてください。 |
+| `cursor_filters_mismatch` | カーソルが別の期間、別のフィルター、または別のタイムゾーンのページに属しています。 | 最初のページと同じフラグを使用して次のページを実行してください。 |
+| `invalid_cursor` | `--cursor` の値がAdaptyのカーソルではありません。 | `More rows:` の行または `meta.pagination.next_cursor` からカーソルをコピーしてください。 |
+| `profile_does_not_exist` | アプリにこのプロファイルIDまたはカスタマーユーザーIDのユーザーが存在しません。削除されたユーザーはカスタマーユーザーIDでは検索できません。 | IDが正しいことを確認してください。削除されたユーザーのトランザクションや残高を読み取るには、`--profile` を使用してください。 |
+| `profile_not_found` | `profiles transactions create` が `--profile` のIDでアプリのユーザーを見つけられないか、ユーザーが削除されています。変更はありません。 | IDが正しいこと、およびユーザーが `--app` で指定したアプリに属していることを確認してください。削除されたユーザーの残高は修正できません。 |
+| `insufficient_balance` | デビット額がユーザーが現在使用できるクレジットより多くなっています。エラーにはその金額が表示されます。変更はありません。 | `profiles balances get` で残高を確認し、`available` クレジット以内でデビットしてください。 |
+| `balance_overflow` | クレジットによって残高がAdaptyが保存できる最大残高を超えてしまいます。変更はありません。 | より少ない金額をクレジットしてください。 |
+| `unknown_currency` | アプリに `--currency-code` で指定したコードの通貨がありません。コードは大文字と小文字が区別されます。変更はありません。 | `list` でコードを確認し、同じ大文字・小文字で指定してください。 |
+| `idempotency_in_flight` | Adaptyが同じ冪等キーを使用した最初の修正をまだ完了していません。このコマンドは何も変更しませんでしたが、最初の修正はまだ保存される可能性があります。 | 数秒待ってから、同じ `--idempotency-key` で同じコマンドを再実行してください。このエラーが3回続く場合は、判断する前に `profiles transactions list` でユーザーのトランザクションを確認してください。 |
 | `idempotency_key_invalid` | `--idempotency-key` の値がUUID v4ではありません。変更はありません。 | UUID v4を指定するか、フラグを省略してください。 |
-| `throttled` | 同じアプリで同じトランザクションまたは残高の読み取りが1秒間に2回を超えて呼び出されました。 | 待ってからコマンドを再実行してください。CLIは待機して最大3回まで読み取りを試みます。 |
+| `throttled` | 同じアプリで同じトランザクションまたは残高の読み取りが1秒間に2回以上呼び出されました。 | 少し待ってからコマンドを再実行してください。CLIは最大3回まで待機してリトライします。 |
 
-Adaptyはまた、アプリですでに使用されている21番目の通貨やコードもexit code 4で拒否します。`profiles transactions create`では、Adaptyは1から2147483647の範囲外の金額や、方向と一致しないオペレーションもexit code 4で拒否します。エラーにはフィールド名が示されます。
+Adapty は、[通貨のマッピング上限](#list-and-read-currencies)に合わないグラントルールを HTTP ステータス 400・終了コード 4 で拒否し、何も変更されません。エラーには拒否されたフィールドが列挙されます。たとえば `mappings upsert` の場合、フィールド `upsert.0.subscription.rules.1.expires` は最初のアイテムの2番目のルールにある `subscription` プロダクトの `expires` フィールドを指します。`create` の場合、フィールド名は `mappings` から始まります。`--json` オプションを使うと、`error_code` フィールドで理由を確認し、各フィールドのメッセージを表示できます。
+
+| `error_code` | 原因 | 対処方法 |
+|---|---|---|
+| `mapping_requires_rules` | アイテムの `rules` フィールドが空のリストです。 | 少なくとも1つのルールを送信するか、アイテムを省略してください。 |
+| `trigger_not_allowed` | ルールの `trigger` の値がプロダクトタイプに合っていません（例：サブスクリプションに対する `purchase` ルール、買い切り購入プロダクトに対する `schedule` ルールなど）。 | 買い切り購入プロダクトには `purchase` トリガーを使用し、サブスクリプションには `purchase_or_renewal`、`free_period_start`、または `schedule` を使用してください。 |
+| `duplicate_rule_id` | アイテムの2つのルールに同じ `id` の値があります。 | 各ルールに固有の `id` 値を設定するか、新しいルールの `id` フィールドを省略してください。 |
+| `duplicate_schedule_interval` | 停止されていない2つの `schedule` ルールに同じ `interval` の値があります。 | 各インターバルに対して `schedule` ルールを1つだけ保持するか、いずれか一方を停止してください。 |
+| `rule_expires_conflict` | `schedule` ルール以外で同じトリガーを持つルールに、異なる `expires` の値があります。 | これらのルールに同じ `expires` の値を設定してください。別の方法で失効するクレジットには、サブスクリプションに `schedule` ルールを追加するか、買い切り購入プロダクトの場合は別の通貨でクレジットを付与してください。 |
+| `invalid_mapping_shape` | アイテムに `rules` フィールドと非推奨フィールド（`credit_per_purchase`、`credit_per_cycle`、`expiring`、または `credit_on_trial_start`）が同時に存在するか、`rules` フィールドも対応するプロダクトタイプの非推奨フィールドも存在しません。 | `rules` フィールドか非推奨フィールドのいずれか一方のみを送信してください。両方は使用できません。 |
+| `invalid_rule_shape` | ルールのトリガーに対して不正なフィールドが含まれています：`credit_schedule` フィールドのない `schedule` ルール、または `amount` や `expires` が `credit_schedule` の外に存在する場合、`amount` フィールドのない他のトリガーを持つルール、または `credit_schedule` フィールドのある場合、`schedule` ルール以外への `stopped` フィールドの適用。 | [マッピングファイル](#add-or-change-mappings)に従い、各トリガーに対応するフィールドを使用してください。 |
+| `expires_type_not_allowed` | ルールのトリガーが、指定された失効タイプを受け付けません。例えば、`purchase_or_renewal` ルールは `duration` 失効を受け付けません。 | `expires` フィールドを省略するか、[トリガーが受け付ける](#list-and-read-currencies)タイプを使用してください。 |
+| `invalid_expires_value` | 失効の値がタイプに合っていません（例：ゼロの期間、`null` 以外の `value` を持つ `period_end` 失効、1未満のインターバル数、または9999年以降の失効）。 | タイプが受け付ける値を指定してください。 |
+| `reserved_key` | ルールにAdaptyがサポートしていないキーが含まれています：`amount_overrides`、または `credit_schedule` フィールド内の `ends`。 | そのキーを省略してください。 |
+
+ファイルに複数の拒否フィールドがある場合、エラーにはそれぞれのフィールドが列挙され、`error_code` には最初の拒否のコードが設定されます。型が違う、不明なキーやトリガー、必須キーが欠けているといった別の種類の拒否では、`error_code` の値は `base_error` になります。
+
+Adapty はアプリ内に 21 番目の通貨を追加しようとした場合や、すでにアプリで使われているコードを指定した場合も終了コード 4 で拒否します。`profiles transactions create` では、1 〜 2147483647 の範囲外の金額や、方向と一致しないオペレーションを指定した場合も終了コード 4 で拒否されます。エラーにはフィールド名が表示されます。
 
 ### 書き込み結果が不明な場合 \{#if-the-result-of-a-write-is-unknown\}
 

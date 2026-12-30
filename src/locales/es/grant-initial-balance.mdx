@@ -1,16 +1,16 @@
 ---
-title: "Otorgar un saldo inicial"
-description: "Dale a los nuevos usuarios un saldo inicial de moneda virtual mediante la API del servidor, y rellena el saldo de usuarios existentes cuando lances una nueva moneda."
-metadataTitle: "Otorgar un saldo inicial | Documentación de Adapty"
+title: "Conceder un saldo inicial"
+description: "Proporciona a los nuevos usuarios un saldo inicial de moneda virtual a través de la API del lado del servidor, y a los usuarios existentes un saldo inicial cuando lanzas una nueva moneda."
+metadataTitle: "Conceder un saldo inicial | Documentación de Adapty"
 ---
 
 :::link
 Artículo principal: [Monedas virtuales](virtual-currencies)
 :::
 
-Cada perfil comienza con un saldo de 0 en cada moneda, y los [productos vinculados](create-virtual-currency#link-products) solo otorgan créditos en una compra o renovación. Por lo tanto, un usuario que no ha comprado nada nunca recibe créditos automáticamente.
+Cada perfil comienza con un saldo de 0 en cada moneda, y los [productos vinculados](create-virtual-currency#link-products) solo otorgan créditos después de que el usuario compra un producto o inicia un período gratuito. Por tanto, un usuario que no haya hecho ninguna de las dos cosas nunca recibirá créditos automáticamente.
 
-Aun así, puedes dar a los nuevos usuarios un saldo inicial: un bono de bienvenida, una asignación de prueba gratuita o un conjunto de vidas. Concédelo desde tu backend a través de la [API del servidor](getting-started-with-server-side-api), después de identificar al usuario.
+Aun así, puedes dar a los nuevos usuarios un saldo inicial: un bono de bienvenida, una asignación de prueba gratuita o un conjunto de vidas. Concédelo desde tu backend a través de la [API del lado del servidor](getting-started-with-server-side-api), después de identificar al usuario.
 
 ## Conceder saldo a un nuevo usuario \{#grant-the-balance-for-a-new-user\}
 
@@ -60,9 +60,9 @@ HTTP 201 devuelve la transacción y el saldo tras el abono.
     }
     ```
 
-    Los créditos otorgados de esta manera nunca caducan, a diferencia de los créditos por ciclo de una suscripción vinculada.
+    Para que estos créditos expiren, añade `expires` a su elemento en `items`, con una fecha y hora concretas o una duración, como 30 días. Los créditos sin `expires` no caducan nunca.
 
-    Los campos `operation` y `feature` son opcionales. Con `operation: reward` y `feature: welcome`, el otorgamiento es fácil de reconocer en el [historial de transacciones](api-adapty/operations/listVirtualCurrencyTransactions) y de separar de los créditos por compra. Consulta [Etiquetar transacciones](virtual-currencies#label-transactions).
+   Los campos `operation` y `feature` son opcionales. Con `operation: reward` y `feature: welcome`, el otorgamiento es fácil de identificar en el [historial de transacciones](api-adapty/operations/listVirtualCurrencyTransactions) y de separar de los créditos por compra. Consulta [Etiquetar transacciones](virtual-currencies#label-transactions).
 
 3. **Registra el resultado**. Tras recibir HTTP 201, guarda el `transaction_id` de la respuesta en el registro pendiente y marca la concesión como completada. En inicios de sesión posteriores, omite las concesiones ya completadas.
 
@@ -76,17 +76,17 @@ Tras un tiempo de espera o un [HTTP 409 `idempotency_in_flight`](ss-409#idempote
 2. Si ha pasado una hora desde la primera solicitud, ve directamente al paso 3. De lo contrario, vuelve a intentarlo con la clave, el perfil y el cuerpo de la solicitud originales. Si obtienes HTTP 201, registra el `transaction_id`, marca la concesión como completada y detente. Si Adapty devuelve el resultado guardado, el saldo no cambia de nuevo.
 3. Si omitiste el reintento o todavía no tienes resultado, detén los reintentos. En el [historial de transacciones](api-adapty/operations/listVirtualCurrencyTransactions) del perfil, compara la hora, la divisa, el importe y cualquier etiqueta con la solicitud de concesión original. Si puedes identificar la concesión, guarda su `transaction_id` y márcala como completada. Si no estás seguro, contacta con el soporte de Adapty y espera instrucciones.
 
-## Rellenar saldo de usuarios existentes \{#backfill-existing-users\}
+## Dar un saldo inicial a los usuarios existentes \{#backfill-existing-users\}
 
-Cuando creas una moneda, todos los perfiles existentes parten de 0, y los [vínculos de productos solo se aplican desde ese momento en adelante](create-virtual-currency#link-products). Para dar a tus usuarios actuales un saldo inicial, ejecuta un relleno puntual desde tu backend.
+Cuando creas una moneda, todos los perfiles existentes parten de 0, y los [vínculos con productos solo se aplican a partir de ese momento](create-virtual-currency#link-products). Para dar a tus usuarios actuales un saldo inicial, ejecuta un backfill puntual desde tu backend.
 
-1. En tu propia base de datos, recopila los IDs de usuario de los clientes a los que quieres otorgar moneda.
-2. Para cada uno, llama a [Crear transacción de moneda virtual](api-adapty/operations/createVirtualCurrencyTransaction) como se muestra arriba. No existe un endpoint masivo: una solicitud otorga moneda a un perfil, y una sola solicitud puede cubrir hasta 20 monedas para ese perfil.
-3. Mantén el registro por usuario de la sección anterior a medida que avanzas, para poder detener el proceso y reanudarlo sin otorgar moneda dos veces.
-4. Respeta el límite de 600 solicitudes por minuto por app. Una solicitud que supere el límite falla con `rate_limited`, así que regula el proceso y reintenta los usuarios fallidos.
+1. En tu propia base de datos, recopila los IDs de usuario de los clientes que recibirán el saldo inicial.
+2. Para cada uno, llama a [Create virtual currency transaction](api-adapty/operations/createVirtualCurrencyTransaction) como se muestra arriba. No existe un endpoint masivo: una solicitud cambia el saldo de un perfil, y una sola solicitud puede cubrir hasta 20 monedas para ese perfil.
+3. Mantén el registro por usuario de la sección anterior a medida que avanzas, para poder detener el proceso y reanudarlo sin conceder el saldo dos veces.
+4. Respeta el límite de 600 solicitudes por minuto por app. Una solicitud que supere el límite falla con `rate_limited`, así que regula el ritmo del proceso y vuelve a intentarlo con los usuarios fallidos.
 
 :::tip
-Haz el backfill solo de los usuarios a los que quieras llegar, como los activos o de pago. Los créditos otorgados a través de la API nunca caducan, así que el saldo que entregues ahora permanecerá en el perfil hasta que el usuario lo gaste.
+Asigna el saldo inicial solo a los usuarios que deban recibirlo, como los activos o de pago. Los créditos sin `expires` permanecen en el perfil hasta que el usuario los gaste.
 :::
 
 ## Próximos pasos \{#next-steps\}
