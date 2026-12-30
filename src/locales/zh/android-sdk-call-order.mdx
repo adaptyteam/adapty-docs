@@ -1,47 +1,49 @@
 ---
-title: "Android SDK 调用顺序"
-description: "通过按正确顺序调用 Adapty SDK 方法，避免丢失高级访问权限、归因数据缺失以及间歇性 ADAPTY_NOT_INITIALIZED 错误。"
+title: "Android SDK 中的调用顺序"
+description: "通过按正确顺序调用 Adapty SDK 方法，避免丢失高级权限、归因数据缺失以及间歇性 ADAPTY_NOT_INITIALIZED 错误。"
 metadataTitle: "Android SDK 调用顺序 | Adapty 文档"
 ---
 
-`Adapty.activate()` 必须在调用任何其他 Adapty SDK 方法之前完成。在其完成之前，SDK 没有任何状态。在 `activate()` 之前或与之并行发出的任何调用都会以 [`ADAPTY_NOT_INITIALIZED`](android-sdk-error-handling) 错误失败。
+在应用启动时调用 `Adapty.activate()`。在调用 `identify()` 或 `getFlow()` 等方法之前，请等待 `activate()` 返回。如果 SDK 尚未初始化，这些调用将失败并返回 [`ADAPTY_NOT_INITIALIZED`](android-sdk-error-handling)。
 
-如果你的应用需要用户认证，并在启动后才能获取到 customer user ID，请在获取到后调用 `Adapty.identify()`。在 `identify` 的完成回调触发之前，不要调用任何用户操作相关的方法。与 `identify` 并发的调用要么在回调中返回错误，要么会落到激活时创建的匿名用户画像上。一旦发生这种情况，归因数据、`appsflyer_id` 等 MMP ID 以及安装归属不一定会转移到已识别的用户画像。如果你的应用不需要用户认证，可以跳过 `identify`，直接使用匿名用户画像。
+如果用户在应用启动后才登录，请将 customer user ID 传入 `Adapty.identify()`。在为已登录用户发起调用之前，务必等待 `identify()` 的回调报告成功。若在登录过程中发起调用，可能会影响匿名用户画像，或以 [`PROFILE_WAS_CHANGED`](android-sdk-error-handling) 错误失败。如果你的应用无需标识用户，可跳过 `identify()`。
 
-MMP 和分析 SDK（AppsFlyer、Adjust、Branch、PostHog）遵循同样的规则。请先初始化它们，等待 UID 回调后再调用 `Adapty.activate`。否则 MMP ID 会落到一个短暂的匿名用户画像上，并不总能转移到已识别的用户画像中。有关 AppsFlyer 的具体说明，请参阅 [AppsFlyer](appsflyer)。
+您可以在等待移动归因平台（MMP）或分析 SDK 提供集成 ID 时激活 Adapty。如果您的集成需要匿名用户的 ID，可在激活后直接传入该 ID，无需等待用户登录。示例请参考 [AppsFlyer](appsflyer#configure-your-app-code)。
 
-## 正确的操作顺序 \{#the-correct-order\}
+## 正确的调用顺序 \{#the-correct-order\}
 
-您的路径取决于两件事：何时获取客户用户 ID，以及是否使用了 MMP 或数据分析 SDK。
+在应用启动时激活 Adapty。请参考各集成的具体说明，了解何时启动第三方 SDK 以及是否需要传入集成 ID。调用 `identify()` 时无需等待集成 ID 准备完毕。
 
-- **步骤 2 和 5**：每个应用都必须执行。先激活 SDK，再调用 SDK 方法。
-- **步骤 1 和 3**：仅在集成 MMP 或数据分析 SDK（AppsFlyer、Adjust、Branch、PostHog）时需要。
-- **步骤 4**：仅在应用需要用户身份验证、且在启动后才能获取客户用户 ID 时需要。
+| 时机 | 调用方式 | 备注 |
+|---|---|---|
+| 启动时，如果已知用户的 customer user ID | `Adapty.activate(context, AdaptyConfig.Builder("KEY").withCustomerUserId(...).build())` | SDK 以已识别的用户画像启动。 |
+| 启动时，如果尚未获取 customer user ID | 不带 `customerUserId` 的 `Adapty.activate(context, AdaptyConfig.Builder("KEY").build())` | SDK 以匿名用户画像启动。 |
+| 在 Adapty 激活之前或之后，视集成要求而定 | 初始化您的 MMP 或分析 SDK。 | 例如，在激活 Adapty 之后再启动 [Singular SDK](singular#connect-your-app-to-singular)。 |
+| 激活之后，当服务商提供或更改集成 ID 时 | `Adapty.setIntegrationIdentifier(AdaptyIntegrationIdentifier.appsflyerId(uid)) { error -> ... }` | 如果 `identify()` 正在执行，请等待其成功后再调用。如需在一次调用中设置多个 ID，可传入标识符列表。 |
+| 用户在启动后登录时 | `Adapty.identify("YOUR_USER_ID") { error -> ... }` | 如果 Adapty 切换了用户画像，请在 `identify()` 成功后，针对每个当前集成 ID 重新调用 `setIntegrationIdentifier()`。 |
+| 激活之后 | 例如 `getFlow`、`getPaywallProducts`、`restorePurchases`、`makePurchase`、`updateExternalAttribution`、`updateProfile` | 如果 `identify()` 正在执行，请等待其成功后再调用。请在服务商返回最终结果后立即发送归因数据。 |
 
-如果在应用启动时已知用户的 customer user ID，可在调用 `activate()` 前将其传入 `AdaptyConfig.Builder`（步骤 2a）。这种方式不会创建匿名用户画像，因此无需执行步骤 4。
+在 Adapty Android SDK 4.9.0 及更高版本中，`setIntegrationIdentifier` 和 `updateExternalAttribution` 会在 SDK 将数据加入当前用户画像的队列时报告成功，这两个调用均不会等待 Adapty 确认数据已送达。
 
-| 步骤 | 调用 | 时机 | 说明 |
-|------|---------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------|
-| 1    | 初始化您的 MMP 或分析 SDK（AppsFlyer、Adjust、PostHog、Branch）                                     | 应用启动时，第一步                                                                      | 等待 MMP 的 UID 回调，例如 `getAppsFlyerUID`。                                |
-| 2a   | `Adapty.activate(context, AdaptyConfig.Builder("KEY").withCustomerUserId(...).build())`                       | 应用启动时，步骤 1 之后，如果您已有 customer user ID                             | 推荐方式。不会创建匿名用户画像。                                                             |
-| 2b   | `Adapty.activate(context, AdaptyConfig.Builder("KEY").build())` 不传 `customerUserId`                      | 应用启动时，步骤 1 之后，如果您没有 customer user ID（或从不收集） | Adapty 将创建一个匿名用户画像。                                                           |
-| 3    | `Adapty.setIntegrationIdentifier(AdaptyIntegrationIdentifier.appsflyerId(uid)) { error -> ... }`               | 步骤 2 之后，任何用户操作调用之前                                              | 必须执行，以确保 MMP ID 关联到正确的用户画像。传入标识符列表可在一次调用中设置多个 MMP。 |
-| 4    | `Adapty.identify("YOUR_USER_ID") { error -> ... }`                                                            | 步骤 3 之后（若无 MMP 则在步骤 2 之后），步骤 5 之前 — 仅适用于路径 2b 且需要身份验证时 | 使用完成回调。在 `identify` 执行期间并发调用可能会落在匿名用户画像上。 |
-| 5    | `getPaywall`、`getPaywallProducts`、`restorePurchases`、`makePurchase`、`updateExternalAttribution`、`updateProfile`  | 如果调用了 `identify`，则在步骤 4 之后；否则在步骤 3 之后（若无 MMP 则在步骤 2 之后）      | 这些调用需要一个稳定的用户画像。                                                             |
+SDK 会在后台以高优先级将数据发送至 Adapty。Adapty 仍有可能在收到 ID 或归因数据之前先收到购买事件。
+
+SDK 一旦完成用户画像同步，便可在离线状态下将数据加入队列。如果因网络错误导致数据发送失败，SDK 会自动重试，即使应用重启后也不例外。这两个方法均不会单独报告数据送达结果。
+
+如果 `identify()` 将新的客户用户 ID 关联到匿名用户画像，队列中的数据会保留在该用户画像上。如果该客户用户 ID 属于另一个用户画像，SDK 会切换到那个用户画像，队列中的数据则保留在原用户画像上。若要检查 Adapty 是否切换了用户画像，可在调用 `identify()` 前后对比 `AdaptyProfile.profileId`。
 
 :::important
-跳过这些步骤会导致回归用户失去高级访问权限、用户画像缺少 `appsflyer_id`，以及付费墙被错误的目标受众所匹配。
+如果你的应用为错误的用户画像检查访问权限或获取流程，回访用户可能会失去高级访问权限，或看到针对其他目标受众的付费墙。如果你只为匿名用户画像传入 AppsFlyer ID（`appsflyer_id`），已登录的用户画像可能缺少该 ID。
 :::
 
-## 在 `updateProfile` 后立即获取版位 \{#fetching-a-placement-right-after-updateprofile\}
+## 在 `updateProfile` 之后立即获取版位 \{#fetching-a-placement-right-after-updateprofile\}
 
-如果你在同一会话中先调用 `updateProfile` 设置自定义属性，再获取版位（`getPaywall`），请确保在获取前等待 `updateProfile` 完成。同时触发这两个操作可能导致 SDK 在属性尚未完全同步时就计算版位的市场细分哈希值，从而在获取完成前多一次重试往返。如果重试本身也失败，请参阅[处理 Android SDK 错误](android-sdk-error-handling)。
+如果你通过 `updateProfile` 设置了自定义属性，请在回调报告成功后再调用 `getFlow` 获取版位。如果两次调用存在重叠，`getFlow` 可能会携带用户之前的市场细分 ID 发起请求。如果 Adapty 拒绝了该 ID，SDK 仅在用户画像存在不同市场细分 ID 的情况下才会[重试请求](android-sdk-error-handling#slow-fetches-right-after-updateprofile)。
 
 ## Web2app 与网页漏斗安装 \{#web2app-and-web-funnel-installs\}
 
-如果用户在网页结账（Stripe、Paddle）完成购买后再安装原生应用，设备首次调用 `activate()` 时会创建一个新的匿名用户画像，该画像不会与网页端的用户画像关联。如果你能在应用启动前（通过认证流程或安装来源）获取到 customer user ID，可以直接将其传入 `AdaptyConfig.Builder`。否则，在你调用 `identify("YOUR_USER_ID")` 并执行 `restorePurchases` 之前，设备上将看不到该网页购买记录。
+如果用户通过网页（Stripe 或 Paddle）完成购买，请在启动时将结账流程中的 customer user ID 传递给 SDK。如果该 ID 稍后才可用，请调用 `identify("YOUR_USER_ID")`，并等待回调返回成功后再检查访问权限。新安装时的匿名用户画像不包含该用户网页端的购买记录。
 
-关于每次网页结账需要传递的元数据，请参考：
+有关每次网页结账时需要传递的元数据，请参阅：
 
 - [Stripe](stripe)
 - [Paddle](paddle)

@@ -24,23 +24,25 @@ Les événements d'abonnement d'Adapty ajoutent une dimension revenus à tout ce
 
 PostHog identifie chaque utilisateur par une chaîne de caractères appelée `distinct_id`. Tout ce qui concerne cette intégration repose sur le fait qu'Adapty et PostHog s'accordent sur cette chaîne.
 
-1. Le SDK PostHog attribue à l'utilisateur un `distinct_id`. Au premier lancement, cette chaîne est anonyme et liée à l'appareil. Vous pouvez toutefois lui assigner une valeur personnalisée à la connexion, ou la réinitialiser à la déconnexion.
-2. À chaque lancement de l'application, après `Adapty.activate()` et avant tout achat, transmettez le `distinct_id` à Adapty via `setIntegrationIdentifier()`. Adapty l'associe au profil Adapty de l'utilisateur sous le nom `posthog_distinct_user_id`.
-3. Lorsque l'utilisateur démarre un essai ou effectue un achat, les serveurs d'Adapty envoient l'événement à l'API de capture de PostHog avec ce `distinct_id`. L'échange se fait de serveur à serveur, en dehors de votre application.
-4. PostHog associe l'événement à la personne correspondant à ce `distinct_id`, de sorte que les revenus d'abonnement apparaissent aux côtés de tout ce que l'utilisateur a fait dans votre application.
+1. Le SDK PostHog attribue à l'utilisateur un `distinct_id`. Au premier lancement, cette chaîne est liée à l'appareil et anonyme. Vous pouvez cependant lui affecter une valeur personnalisée à la connexion, ou la réinitialiser à la déconnexion.
+2. Si les utilisateurs peuvent acheter des abonnements ou d'autres produits dans votre application sans se connecter, transmettez le `distinct_id` de PostHog à chaque lancement. Appelez `setIntegrationIdentifier()` après la fin de `Adapty.activate()` et avant le premier achat. Adapty stocke l'identifiant sous le nom `posthog_distinct_user_id` dans le profil de l'utilisateur.
+3. Lorsqu'Adapty transmet un événement à l'API capture de PostHog, Adapty [sélectionne l'identifiant](#distinct-id-priority) depuis le profil de l'utilisateur. L'échange se fait de serveur à serveur, en dehors de votre application.
+4. PostHog associe l'événement à la personne qui possède ce `distinct_id`, de sorte que les revenus des abonnements apparaissent aux côtés de tout ce que l'utilisateur a fait dans votre application.
 
-### Faites correspondre l'ID Adapty à celui de PostHog \{#match-adaptys-id-to-posthogs\}
+### Faire correspondre l'ID d'Adapty avec celui de PostHog \{#match-adaptys-id-to-posthogs\}
 
-Les deux systèmes doivent utiliser le même `distinct_id` pour un utilisateur, sinon une seule personne se retrouve scindée en deux entités sans lien. Deux approches permettent d'éviter cette situation — le choix dépend du moment où un achat peut avoir lieu.
+Pour attribuer les événements Adapty et les événements de l'application à la même personne dans PostHog, envoyez le même `distinct_id` depuis les deux sources. L'ID à envoyer dépend de si votre application exige une connexion pour chaque achat intégré.
 
-**Si un achat nécessite une connexion**, appelez `identify()` de PostHog avec votre **Customer User ID** au moment où l'utilisateur se connecte. Adapty utilise déjà cette valeur par défaut, donc les deux systèmes correspondent.
+**Si votre application exige une connexion pour chaque achat**, appelez `identify()` de PostHog avec votre **Customer User ID** au moment où l'utilisateur se connecte. Sauf si vous transmettez un ID PostHog distinct, Adapty envoie le Customer User ID pour les utilisateurs connectés.
 
-**Si les utilisateurs anonymes peuvent effectuer des achats**, lisez le `distinct_id` de PostHog et transmettez-le à Adapty avec `setIntegrationIdentifier`. Appelez cette méthode à chaque démarrage après `Adapty.activate()`, et à nouveau après chaque `reset()` de PostHog. Les profils anonymes n'ont pas de Customer User ID, donc l'identifiant propre à PostHog est la seule valeur que les deux systèmes peuvent partager — consultez [Configurez le code de votre application](#configure-your-app-code).
+**Si les utilisateurs peuvent effectuer des achats intégrés sans se connecter**, lisez le `distinct_id` actuel de PostHog après la fin de `Adapty.activate()` à chaque lancement. Transmettez cet identifiant à Adapty via `setIntegrationIdentifier()`. Les profils Adapty anonymes n'ont pas d'identifiant utilisateur client, donc les deux systèmes ont besoin de l'identifiant PostHog.
+
+Après un appel à `identify()` ou `reset()` dans PostHog, relisez le `distinct_id` en cours. Si votre application appelle `Adapty.identify()` ou `Adapty.logout()`, attendez que cet appel réussisse avant de [transmettre l'identifiant à Adapty](#configure-your-app-code).
 
 Quelle que soit l'approche choisie, la valeur doit survivre à une réinstallation. Adapty crée un nouveau profil à chaque réinstallation, et PostHog un nouveau `distinct_id` anonyme par appareil — aucun des deux systèmes ne conserve l'identité d'un utilisateur à travers cette rupture par lui-même. Adapty transmet bien le niveau d'accès payant entre les profils anonymes d'un même utilisateur, mais cela relie des niveaux d'accès et non une identité analytique — le profil héritier continue d'envoyer des événements sous son propre ID. Sans un identifiant stable que votre backend possède, un abonné qui réinstalle l'application apparaît dans PostHog comme un nouvel utilisateur avec un renouvellement mais aucun achat antérieur.
 
 :::warning
-PostHog bloque certaines valeurs lors des fusions de personnes : `null`, `undefined`, `None`, `0`, `anonymous`, `guest`, `distinct_id`, `id`, `email`, `true`, `false`, `[object Object]`, `NaN`, les chaînes vides, et les variantes entre guillemets de ces valeurs. Assurez-vous que la valeur que vous partagez ne puisse jamais en prendre une. PostHog recommande les UUID, ou une validation par rapport à cette liste avant l'envoi. Consultez le [guide de résolution d'identité de PostHog](https://posthog.com/docs/product-analytics/identity-resolution).
+PostHog bloque certains identifiants lors de la fusion des historiques d'événements. Parmi eux : `null`, `undefined`, `None`, `0`, `anonymous`, `guest`, `distinct_id`, `id`, `email`, `true`, `false`, `[object Object]`, `NaN`, les chaînes vides et leurs variantes entre guillemets. Ne transmettez jamais ces valeurs comme identifiant partagé. PostHog recommande les UUID. Pour les autres identifiants, consultez [les règles de PostHog concernant les identifiants invalides](https://posthog.com/docs/product-analytics/identify#what-happens-if-you-call-identify-or-alias-with-invalid-inputs).
 :::
 
 Des identifiants non concordants entraînent une fragmentation des données — voir [Un utilisateur apparaît comme plusieurs personnes](#one-user-appears-as-several-persons-in-posthog).
@@ -110,16 +112,12 @@ WHERE properties.environment = 'Production'
 
 ### Configurez le code de votre application \{#configure-your-app-code\}
 
-1. Demandez l'`distinct_id` actuel au SDK de PostHog :
+Si votre application exige une connexion pour chaque achat, [identifiez l'utilisateur dans PostHog avec votre identifiant client](#match-adaptys-id-to-posthogs). Si les utilisateurs peuvent effectuer des achats intégrés sans se connecter, suivez ces étapes.
 
-   - **À chaque lancement de l'application**, après `Adapty.activate()` et avant qu'un achat puisse avoir lieu. PostHog attribue tout événement antérieur à [une autre personne](#one-user-appears-as-several-persons-in-posthog).
-   - **Après le `reset()` de PostHog**, que la plupart des applications exécutent à la déconnexion. `reset()` génère un nouvel identifiant anonyme sans le lier à la personne précédente, donc une valeur obsolète continue de pointer vers l'utilisateur qui vient de se déconnecter.
-
-2. Transmettez-le à Adapty via `setIntegrationIdentifier()`.
-
-:::note
-Aucun appel supplémentaire n'est nécessaire après avoir appelé `identify()` de PostHog. PostHog fusionne la personne anonyme avec la personne identifiée, donc les événements Adapty se résolvent de la même façon. Voir [Associer l'ID Adapty à PostHog](#match-adaptys-id-to-posthogs).
-:::
+1. Lisez le `distinct_id` actuel de PostHog à chaque lancement de l'application après la fin de `Adapty.activate()`, avant le premier achat.
+2. Transmettez le `distinct_id` à Adapty avec `setIntegrationIdentifier()`.
+3. Lorsque l'utilisateur se connecte, lisez le `distinct_id` actuel après `identify()` de PostHog. Si votre application appelle `Adapty.identify()`, attendez qu'il réussisse avant de transmettre l'ID à Adapty.
+4. Lorsque l'utilisateur se déconnecte, lisez le nouveau `distinct_id` anonyme après `reset()` de PostHog. Si Adapty a toujours le profil connecté, appelez `Adapty.logout()` et attendez qu'il réussisse avant de transmettre le nouvel ID à Adapty.
 
 <SdkIntegrationNote />
 
@@ -277,26 +275,26 @@ Adapty envoie les événements que vous avez activés dans la carte **Events** d
 | Paramètre | Type | Description |
 | --- | --- | --- |
 | `api_key` | String | Votre **Project API key** PostHog. |
-| `distinct_id` | String | Identifie la personne dans PostHog. Adapty utilise la première valeur trouvée — voir [priorité du distinct ID](#distinct-id-priority). |
-| `timestamp` | ISO 8601 date & heure | Quand l'événement s'est produit. Les renouvellements et conversions de période d'essai peuvent être datés dans le futur — voir [Les événements apparaissent dans PostHog avant qu'ils se produisent](#events-appear-in-posthog-before-they-happen). |
+| `distinct_id` | String | Identifie la personne dans PostHog. Adapty envoie le premier ID disponible dans l'[ordre de priorité](#distinct-id-priority). |
+| `timestamp` | Date et heure ISO 8601 | Moment où l'événement s'est produit. Les renouvellements et conversions d'essai peuvent être datés dans le futur — voir [Les événements apparaissent dans PostHog avant qu'ils ne se produisent](#events-appear-in-posthog-before-they-happen). |
 | `event` | String | Le nom que vous avez défini dans la carte **Events**. |
 | `properties` | Object | Les [propriétés d'événement](messaging#event-properties) d'Adapty, les [propriétés IP et de localisation](#ip-and-location-properties), et [`$set`](#person-properties). Adapty omet toute propriété sans valeur.|
 
 Cinq propriétés exclusives aux webhooks n'apparaissent pas ici — voir [Limitations](#limitations).
 
-### Priorité de l'identifiant distinct \{#distinct-id-priority\}
+### Priorité des ID distincts \{#distinct-id-priority\}
 
-Adapty utilise la première valeur détectée :
+Adapty envoie le premier ID trouvé sur le profil dans l'ordre suivant :
 
-| Priorité | Valeur | Définie par |
+| Priorité | Valeur | Défini par |
 | --- | --- | --- |
 | 1 | `posthog_distinct_user_id` | Votre appel `setIntegrationIdentifier` |
 | 2 | **Customer User ID** | `Adapty.activate()` ou `Adapty.identify()` |
-| 3 | L'identifiant de profil interne d'Adapty | Adapty, toujours présent |
+| 3 | ID de profil interne d'Adapty | Adapty, toujours présent |
 
-Adapty résout cet ordre par événement, et non une seule fois par utilisateur. Un événement déclenché avant votre appel `setIntegrationIdentifier` est associé à un identifiant de priorité inférieure, et PostHog enregistre alors une seconde personne pour le même utilisateur.
+Adapty vérifie le profil à chaque envoi d'événement. Si Adapty transmet l'achat d'un utilisateur anonyme avant d'avoir enregistré l'ID PostHog, l'événement porte l'ID de profil Adapty comme `distinct_id`. PostHog risque alors de créer une deuxième personne pour le même utilisateur.
 
-Choisissez l'une des deux configurations dans [Associer l'ID Adapty à PostHog](#match-adaptys-id-to-posthogs), puis renseignez la valeur avant que tout événement ne soit déclenché. Pour les personnes déjà fragmentées, consultez [Un utilisateur apparaît comme plusieurs personnes](#one-user-appears-as-several-persons-in-posthog).
+Choisissez l'une des deux configurations décrites dans [Associer l'ID Adapty à PostHog](#match-adaptys-id-to-posthogs). Pour les personnes déjà dupliquées, consultez [Un utilisateur apparaît comme plusieurs personnes](#one-user-appears-as-several-persons-in-posthog).
 
 ### Propriétés IP et localisation \{#ip-and-location-properties\}
 
@@ -352,48 +350,46 @@ Tout ce qui se trouve dans `$set` devient une propriété de **personne** PostHo
 
 #### Un utilisateur apparaît comme plusieurs personnes dans PostHog \{#one-user-appears-as-several-persons-in-posthog\}
 
-PostHog ne peut pas annuler la plupart des fusions après coup — voir [Associer l'ID Adapty à celui de PostHog](#match-adaptys-id-to-posthogs).
+Pour éviter ce fractionnement, [faites correspondre les identifiants envoyés par votre application et Adapty à PostHog](#match-adaptys-id-to-posthogs). Pour combiner les historiques d'événements existants, [vérifiez d'abord les deux identifiants](#repair-an-existing-split).
 
-##### Pourquoi les ID divergent \{#why-the-ids-diverge\}
+##### Pourquoi les identifiants divergent \{#why-the-ids-diverge\}
 
-Chaque événement envoyé par Adapty contient un `distinct_id` issu du profil Adapty de l'utilisateur — voir [Priorité du Distinct ID](#distinct-id-priority). Adapty lit cette valeur au moment de l'envoi de l'événement, et non lors de l'appel `setIntegrationIdentifier` dans votre application. Si le `distinct_id` d'un événement Adapty diffère du `distinct_id` interne de l'installation de l'application, PostHog attribue les deux types d'événements à deux personnes distinctes.
+Chaque événement envoyé par Adapty contient un `distinct_id` issu du profil Adapty de l'utilisateur — voir [Priorité du Distinct ID](#distinct-id-priority). Adapty lit cette valeur au moment d'envoyer l'événement, et non lors de l'appel à `setIntegrationIdentifier` par votre application. Si le `distinct_id` d'un événement Adapty diffère du `distinct_id` interne de l'installation de l'application, PostHog attribue les deux types d'événements à deux personnes distinctes.
 
-Trois situations peuvent provoquer ce décalage :
+Si les utilisateurs peuvent effectuer des achats intégrés sans se connecter, vérifiez que [votre application transmet l'ID PostHog actuel](#configure-your-app-code) sur chaque plateforme.
 
-1. **Votre application n'appelle jamais `setIntegrationIdentifier` sur l'une des plateformes.** Adapty utilise alors le Customer User ID ou l'ID de profil anonyme. Vérifiez chaque plateforme sur laquelle vous publiez.
-2. **L'appel à `setIntegrationIdentifier` intervient trop tard.** Les événements d'abonnement qui surviennent avant cet appel portent l'ID de secours.
-3. **L'ID que vous envoyez à PostHog avec `identify()` diffère de celui que vous définissez comme identifiant d'intégration.** Adapty conserve la dernière valeur que vous avez transmise et ne la met jamais à jour automatiquement. La méthode `reset()` de PostHog attribue un nouvel ID anonyme, laissant Adapty avec l'ID précédent — appelez donc à nouveau `setIntegrationIdentifier` après chaque `reset()`.
+1. **Le profil n'a pas d'ID PostHog.** Adapty envoie l'identifiant utilisateur client ou, s'il est absent, l'ID de profil Adapty.
+2. **Adapty transfère l'événement avant d'avoir enregistré l'ID PostHog sur le profil.** À partir du SDK Adapty 4.9.0, le SDK envoie l'ID à Adapty en arrière-plan et effectue des nouvelles tentatives automatiques en cas d'erreurs réseau. Adapty transfère l'événement avec l'ID disponible sur le profil à ce moment-là.
+3. **Le profil a un ancien ID PostHog.** Après `identify()` ou `reset()` de PostHog, vérifiez que votre application transmet le `distinct_id` actuel au bon profil Adapty.
 
-Corrigez les trois, et PostHog n'enregistrera plus qu'une seule personne par utilisateur.
+##### Fusionner les identifiants utilisateur divergents au premier appel identify() \{#merge-diverging-user-ids-at-the-first-identify-call\}
 
-##### Réconcilier les identifiants utilisateur divergents au premier appel identify() \{#merge-diverging-user-ids-at-the-first-identify-call\}
+Lorsque l'utilisateur se connecte, transmettez son identifiant de connexion stable lors du **premier appel** de votre application à `identify()` de PostHog. [Envoyez le même identifiant à Adapty](#match-adaptys-id-to-posthogs). PostHog associe les événements anonymes de l'application à la personne ayant cet identifiant. Un second appel à `identify()` ne peut pas fusionner les historiques de deux personnes déjà identifiées.
 
-Votre application dispose d'une seule occasion pour réconcilier les identifiants divergents : son **premier appel** à `identify()` de PostHog. PostHog fusionne les événements de l'installation de l'application avec la personne que vous nommez dans cet appel — utilisez donc l'identifiant qu'Adapty envoie. Consultez [Faire correspondre l'ID Adapty à celui de PostHog](#match-adaptys-id-to-posthogs). Après cet appel, PostHog considère l'installation de l'application comme identifiée et refuse de fusionner deux personnes déjà identifiées.
+##### Vérifier un refus de fusion \{#check-for-a-refused-merge\}
 
-##### Vérifier si une fusion a été refusée \{#check-for-a-refused-merge\}
+Pour confirmer que PostHog a enregistré un seul utilisateur comme deux personnes distinctes, ouvrez [**Data management** > **Ingestion warnings**](https://us.posthog.com/data-management/ingestion-warnings) dans PostHog et recherchez l'erreur `Refused to merge an already identified user`.
 
-Pour confirmer que PostHog a enregistré un utilisateur comme deux personnes distinctes, ouvrez [**Data management** > **Ingestion warnings**](https://us.posthog.com/data-management/ingestion-warnings) dans PostHog et recherchez l'erreur `Refused to merge an already identified user`.
-
-PostHog bloque également les fusions lorsque l'ID est l'une de ses valeurs réservées — consultez [Faire correspondre l'ID d'Adapty à celui de PostHog](#match-adaptys-id-to-posthogs) pour la liste complète.
+Vérifiez si l'un des `distinct_id` correspond à l'une des [valeurs réservées de PostHog](#match-adaptys-id-to-posthogs). Si l'un des ID est réservé, PostHog refuse de fusionner les deux historiques d'événements.
 
 ##### Réparer une division existante \{#repair-an-existing-split\}
 
-Ni `identify()` ni `alias()` ne peuvent reconstituer une division une fois que la [fenêtre de fusion](#merge-diverging-user-ids-at-the-first-identify-call) est fermée. Seul `$merge_dangerously` de PostHog peut forcer la fusion. PostHog le documente comme irréversible, sans garde-fous, et réservé à la récupération ponctuelle de problèmes d'implémentation.
+Ouvrez l'onglet **Distinct IDs** sur le profil de chaque personne dans PostHog. Vérifiez que les deux profils appartiennent bien au même utilisateur, puis choisissez lequel conserver. Sur l'autre profil, vérifiez les **Merge restrictions** sous le distinct ID. Si PostHog accepte cet ID comme alias, appelez [`alias()`](https://posthog.com/docs/product-analytics/identify#alias) pour le relier au profil que vous souhaitez garder.
 
-Vous l'envoyez comme un événement plutôt que comme un paramètre, et il désigne deux personnes. La direction détermine laquelle survivra :
+Si PostHog bloque l'alias, vous pouvez envoyer un événement `$merge_dangerously` en guise de correctif ponctuel. **Cette action est irréversible.** PostHog ignore ses vérifications habituelles, alors confirmez bien les deux IDs avant d'envoyer l'événement.
 
 | Champ | Valeur |
 | --- | --- |
-| `distinct_id` | Le profil qui survit à la fusion |
-| `properties.alias` | Le profil fusionné — ses événements et son `distinct_id` sont transférés au survivant |
+| `distinct_id` | Un distinct ID du profil que vous souhaitez conserver |
+| `properties.alias` | Un distinct ID de l'autre profil. PostHog transfère les événements et l'ID de ce profil vers le profil que vous conservez. |
 
-Décidez quel côté survit avant d'envoyer quoi que ce soit. Le profil Adapty contient l'historique des abonnements, et le profil de votre application contient le comportement in-app. Testez avec un seul utilisateur et vérifiez le résultat avant toute correction en masse. La documentation PostHog [How to merge users](https://posthog.com/docs/product-analytics/identify#how-to-merge-users) fournit le payload pour chacun de ses SDK.
+Vérifiez le résultat pour un utilisateur avant d'envoyer l'événement pour les autres. La page [How to merge users](https://posthog.com/docs/product-analytics/identify#how-to-merge-users) de PostHog présente des exemples de payloads.
 
-#### Les revenus dans PostHog ne correspondent pas aux données d'Adapty Analytics \{#revenue-in-posthog-doesnt-match-adapty-analytics\}
+#### Les revenus dans PostHog ne correspondent pas à Adapty Analytics \{#revenue-in-posthog-doesnt-match-adapty-analytics\}
 
-Adapty et PostHog traitent les mêmes événements de manière différente. Ces différences expliquent la quasi-totalité des écarts.
+Adapty et PostHog traitent les mêmes événements de manière différente. Ces différences expliquent presque chaque écart.
 
-- **Chaque événement Adapty contient trois montants de revenus, un pour chacune des options disponibles sous [Comment les données de revenus doivent être envoyées](#configure-adapty).** Voici leur correspondance avec les propriétés PostHog :
+- **Chaque événement Adapty contient trois montants de revenus, un pour chaque option sous [Comment les données de revenus doivent être envoyées](#configure-adapty).** Voici comment ils correspondent aux propriétés PostHog :
 
   | Adapty Analytics | Propriété d'événement (en USD) | Propriété d'événement (dans la devise de l'acheteur) |
   | --- | --- | --- |

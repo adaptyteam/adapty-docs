@@ -55,3 +55,29 @@ Adapty.setFallback(location, callback);
 | Paramètre    | Description                                                  |
 | :----------- | :----------------------------------------------------------- |
 | **location** | L'objet [FileLocation](https://android.adapty.io/adapty/com.adapty.utils/-file-location/-companion/) pour le fichier de configuration du paywall de secours |
+
+## Comment le SDK sélectionne un paywall de secours \{#how-the-sdk-selects-a-fallback\}
+
+Dans le SDK Android 4.9.0 et versions ultérieures, les méthodes `getFlow` et `getOnboarding` recherchent un paywall de secours si la requête vers l'API Adapty expire ou échoue avec une erreur réseau ou serveur. Le SDK retourne la première correspondance dans cet ordre, avec [une exception pour les tests A/B Crossplacement](#crossplacement-ab-tests).
+
+1. Une variante mise en cache pour le segment actuel de l'utilisateur, même si son éligibilité à un test A/B cross-placement a changé.
+2. Une variante mise en cache pour **All users**.
+3. La variante **All users** provenant du serveur de secours.
+4. La variante **All users** provenant du fichier de secours fourni avec l'application.
+5. Une variante mise en cache par le SDK pour un segment précédent du même profil.
+
+### Tests A/B interpositionnels \{#crossplacement-ab-tests\}
+
+Dans un [test A/B interpositionnel](ab-test-types#crossplacement-ab-test-limitations), passez l'identifiant du placement à `getFlow` comme d'habitude. Une fois que le SDK demande la variante assignée à l'utilisateur pour ce placement, il ne peut retourner que cette variante.
+
+Si la requête expire ou échoue en raison d'une erreur réseau ou serveur, le SDK recherche l'identifiant de la variante assignée dans le cache, puis sur le serveur de secours, puis dans le fichier embarqué. [Les fichiers de secours excluent les tests A/B interpositionnels](fallback-flows#limitations), le fichier ne peut donc pas fournir la variante assignée.
+
+Après que `getFlow` réussit pour le premier placement du test, appelez la [méthode `preloadFlows`](android-optimize-paywall-fetching#preload-placements) pour les placements suivants du test pendant que l'appareil est en ligne. La méthode `preloadFlowsForDefaultAudience` ne demande que le flow **All users**.
+
+Pour éviter un écran blanc, gardez l'écran actuel visible jusqu'à ce que `getFlow` réussisse. Pour un flow issu du Flow & Paywall Builder, attendez que la méthode `getFlowConfiguration` charge la mise en page avant de changer d'écran.
+
+Si `getFlow` renvoie `AdaptyResult.Error`, lisez le code d'erreur dans `result.error.adaptyErrorCode` et le message dans `result.error.message`.
+
+- **Erreur de connexion** : lorsque l'appareil se reconnecte, réessayez `getFlow` avec le même ID de placement.
+- **Timeout** : si le code d'erreur est `REQUEST_FAILED` et que le message indique `Request timed out`, augmentez la valeur de `loadTimeout` et réessayez `getFlow` pour le même placement.
+- **Variante manquante** : si le message d'erreur `BAD_REQUEST` contient `VARIATION_DOES_NOT_EXIST_ERROR`, comparez l'ID de placement dans votre application avec l'ID dans l'Adapty Dashboard. Vérifiez que le placement appartient bien au test. Si l'erreur persiste, [activez la journalisation verbose](sdk-installation-android#logging) et [envoyez les logs au support](android-sdk-error-handling#other-issues).

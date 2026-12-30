@@ -1,27 +1,33 @@
 ---
 title: "Flows de secours"
-description: "Configurez des flows de secours locaux dans Adapty pour que votre flow reste visible lorsque l'appareil est hors ligne."
+description: "Configurez des flows de secours locaux dans Adapty pour garder votre flow visible lorsque l'appareil est hors ligne."
 metadataTitle: "Utiliser les flows de secours dans Adapty | Documentation Adapty"
-keywords: ['secours', 'fallback', 'flow', 'flows']
+keywords: ['fallback', 'fallbacks', 'flow', 'flows']
 ---
 
-Pour maintenir une expérience utilisateur fluide, il est important de configurer des **versions de secours** de vos [flows](adapty-flow-builder).
+Pour garantir une expérience utilisateur fluide, il est important de configurer des **versions de secours** de vos [flows](adapty-flow-builder).
 
-Lorsque votre application demande un flow, le SDK Adapty contacte nos serveurs pour en récupérer la configuration. Si le SDK ne parvient pas à obtenir le flow depuis l'API principale d'Adapty (problème réseau, panne serveur), il se rabat sur d'autres sources :
+Si le SDK ne parvient pas à récupérer un flow depuis l'API principale d'Adapty, il consulte d'autres sources.
 
-- Si l'utilisateur a déjà vu le flow une fois, le SDK sert la copie en cache.
-- Si l'API principale d'Adapty ne répond pas, le SDK demande le flow à un serveur de secours Adapty.
-- Si aucune des deux options ne fonctionne, le SDK charge un fichier de configuration de secours inclus dans l'application.
+- Le SDK vérifie dans le cache s'il existe un flow correspondant à l'audience de l'utilisateur.
+- Si aucun flow en cache ne correspond après un délai d'attente ou une erreur serveur, le SDK peut demander le flow auprès du serveur de secours Adapty.
+- Si aucune des deux options ne fonctionne, le SDK vérifie le fichier de secours dans votre application.
 
-:::important
-Le serveur de sauvegarde et le fichier de secours servent uniquement l'audience **All Users** et ignorent les segments. Si vous divisez les audiences par plateforme, utilisez des produits contenant à la fois des identifiants App Store et Google Play dans le flow All Users. Sinon, le flow de secours n'aura aucun produit pour les utilisateurs de l'autre store.
-:::
+À partir de la version 4.9.0 du SDK Adapty, le SDK vérifie d'abord le cache pour trouver un flow correspondant au segment actuel de l'utilisateur. [iOS ignore les données de placement provenant d'un segment précédent](ios-optimize-paywall-fetching#preload-placements). [Android peut retourner un flow mis en cache pour un segment précédent du même profil](android-use-fallback-paywalls#how-the-sdk-selects-a-fallback) si toutes les autres sources échouent.
 
-Adapty génère automatiquement ces fichiers de secours. Le bundle de secours du flow est partagé avec les paywalls — un seul fichier JSON par plateforme contient les variantes de secours pour les deux. Le SDK lit la section dont il a besoin.
+Lorsque le SDK demande une variante assignée dans un [test A/B interplacement](#crossplacement-ab-tests), il recherche cette variante par ID. Le SDK peut retourner une copie en cache de la variante assignée sans requête serveur.
 
 :::important
-Les fallbacks de flow sont inclus dans le bundle **Adapty SDK 4.0+**. Si vous sélectionnez une version antérieure du SDK dans la fenêtre de téléchargement, le fichier ne contient que des variantes de paywall et d'onboarding — sans flows. Assurez-vous que votre application utilise une version du SDK compatible avec les flows avant de vous appuyer sur un fallback de flow.
+Pour les utilisateurs sans variante assignée, le serveur de secours et le fichier de secours utilisent l'audience **All users** et ignorent les segments. Si vous segmentez les audiences par plateforme, ajoutez des produits avec des identifiants App Store et Google Play dans le flow **All users**. Sinon, le flow de secours n'a aucun produit pour les utilisateurs de l'autre store.
 :::
+
+Adapty génère automatiquement ces fichiers de secours. Le bundle de secours des flows est partagé avec les paywalls — un seul fichier JSON par plateforme contient les variations de secours pour les deux. Le SDK lit la section dont il a besoin.
+
+:::important
+Les fallbacks de flows nécessitent le SDK Adapty 4.0.0 ou version ultérieure. Si vous sélectionnez une version antérieure du SDK dans la boîte de dialogue de téléchargement, le fichier contient uniquement les paywalls et les onboardings. Pour rendre le fallback disponible dans votre application, [téléchargez le fichier pour votre version du SDK](#download-the-fallback-file) et [ajoutez-le à votre application](#after-the-download).
+:::
+
+À partir du SDK 4.1.0, vous pouvez précharger des flows sur [iOS](ios-optimize-paywall-fetching#preload-placements) et [Android](android-optimize-paywall-fetching#preload-placements) pour rafraîchir le cache de l'appareil sans mettre à jour l'application. Un préchargement nécessite une connexion réseau. Un fichier de secours inclus dans l'application peut fournir le flow **All users** même si l'appareil est hors ligne au premier lancement.
 
 ## Avant de commencer \{#before-you-start\}
 
@@ -106,11 +112,17 @@ Ajoutez le fichier à votre code applicatif, puis suivez le guide de configurati
 - [Kotlin Multiplatform](kmp-use-fallback-paywalls)
 - [Capacitor](capacitor-use-fallback-paywalls)
 
+## Tests A/B inter-placements \{#crossplacement-ab-tests\}
+
+Lorsque la méthode `getFlow` demande une variante assignée dans un [test A/B inter-placements](ab-test-types#crossplacement-ab-test-limitations), le SDK ne peut pas substituer le flow **All users** habituel depuis le fichier de secours. Si ni le cache de l'appareil ni Adapty ne peuvent fournir la variante assignée, `getFlow` retourne une erreur.
+
+Pour éviter un écran blanc, conservez l'écran actuel visible. Après un délai d'attente, relancez `getFlow` avec le même ID de placement. Si l'appareil est hors ligne, attendez qu'il se reconnecte. Pour un flow créé avec le Flow & Paywall Builder, attendez que `getFlowConfiguration` charge la mise en page avant de changer d'écran. Sur Android, [vérifiez le code et le message d'erreur](android-use-fallback-paywalls#crossplacement-ab-tests).
+
 ## Limitations \{#limitations\}
 
 Les flows de secours sont codés en dur et stockés localement, ils ne bénéficient donc pas de toutes les capacités dynamiques des flows en direct :
 
-- **Une audience par placement.** Si un placement comporte plusieurs [audiences](audience), le fichier de secours n'utilise que l'audience **All users**.
-- **Pas de tests A/B en cours.** Si l'audience **All users** exécute un test A/B, le fichier contient toutes les variantes du test avec leurs poids respectifs. Le SDK répartit les utilisateurs entre ces variantes selon leur poids. Pour mettre à jour le fichier de secours après avoir arrêté le test, téléchargez le fichier à nouveau et ajoutez-le à une nouvelle version de l'application.
-- **Pas de tests A/B Crossplacement.** Le fichier de secours n'inclut jamais un [test A/B Crossplacement](ab-test-types), même s'il s'exécute sur l'audience **All users**. Pour un placement faisant partie d'un tel test, le fichier contient le contenu **All users** habituel du placement : son flow ou son test A/B classique.
-- **Pas de mises à jour à distance.** Mettre à jour le fichier de secours nécessite une nouvelle version de l'application. Pour les mises à jour à l'exécution que vous effectueriez normalement via Remote Config, envoyez-les plutôt via le flow en direct.
+- **Une audience par placement.** Si un placement comporte plusieurs [audiences](audience), le fichier de secours ne contient que les variantes pour **All users**.
+- **Pas de tests A/B en cours.** Si l'audience **All users** exécute un test A/B, le fichier contient toutes les variantes du test avec leur poids. Le SDK répartit les utilisateurs entre ces variantes selon leur poids. Pour mettre à jour le fichier de secours après avoir arrêté le test, téléchargez à nouveau le fichier et ajoutez-le à une nouvelle version de l'application.
+- **Pas de tests A/B Crossplacement.** Le fichier de secours n'inclut jamais un [test A/B Crossplacement](ab-test-types), même s'il s'exécute sur l'audience **All users**. Pour un placement dans un tel test, le fichier contient le contenu **All users** habituel du placement : son flow, ou son test A/B standard.
+- **Pas de mises à jour à distance.** La mise à jour du fichier de secours nécessite une nouvelle version de l'application. Pour les mises à jour à l'exécution que vous effectueriez normalement via Remote Config, transmettez-les plutôt via le flow en direct.

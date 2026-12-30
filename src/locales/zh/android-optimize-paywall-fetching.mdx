@@ -7,35 +7,39 @@ metadataTitle: "优化流程与付费墙获取 | Android SDK | Adapty 文档"
 在 Android 上，一次可靠的流程或付费墙获取需要做到三点：快速渲染、返回针对目标受众的实验变体，以及在网络较慢时优雅地降级到备用方案。以下规则涵盖了实现这些目标所需的时机选择、缓存策略与备用方案。
 
 :::tip
-以下规则假定 `Adapty.activate()` 和 `Adapty.identify()` 均已完成。详情请参阅 [Android SDK 调用顺序](android-sdk-call-order)。
+以上规则假设你已调用 `Adapty.activate()`。如果你还调用了 `Adapty.identify()`，请等待其成功后再获取版位。详见 [Android SDK 调用顺序](android-sdk-call-order)。
 :::
 
 ## 注意事项与常见陷阱 \{#rules-and-pitfalls\}
 
-| 请这样做 | 不要这样做 | 原因 |
+| 应该这样做 | 不要这样做 | 原因 |
 |---|---|---|
-| 获取即将展示的版位，或使用 [`preloadFlows`](#preload-placements)（SDK 4.1+）预热缓存。 | 在启动时自行发起并发的 `getFlow` 调用。 | 手动实现的预取会阻塞主线程并导致黑屏。`preloadFlows` 专为此场景设计，会自动并发执行批量请求。 |
-| 在归因有机会完成解析后再调用 `getFlow`，例如在 `activate` 后等待 1–2 秒，或等 `setOnProfileUpdatedListener` 回调触发后再调用。 | 在 `Application.onCreate()` 中调用 `getFlow`。 | 此时归因尚未落地，流程会按默认目标受众解析，悄无声息地绕过市场细分和 ASA 个性化设置。 |
-| 保持默认的 5 秒 `loadTimeout`，或设置其他合理值，并打包一个[备用文件](fallback-flows)以覆盖所有版位。 | 给 `getFlow` 传入一个永远不会触发的超大 `loadTimeout`。 | 如果超时永远不触发，网络较差的用户会看到空白屏幕，直到网络恢复——或者直接关闭应用。 |
+| 获取即将展示的版位，或使用 [`preloadFlows`](#preload-placements) 预热缓存（SDK 4.1+）。 | 在启动时自行并发调用多个 `getFlow`。 | 手动实现的预取会阻塞主线程并导致黑屏。`preloadFlows` 专为此场景设计，会自动并发执行批量请求。 |
+| 如果流程依赖归因数据，请在激活后发送渠道的最终结果。如果用户正在登录，请先等待 `Adapty.identify()` 成功。 | 假设短暂延迟或 `onProfileReceived` 回调能确认归因已完成。 | 在 Android SDK 4.9.0 及更高版本中，[`updateExternalAttribution` 调用](attribution-integration#manual-attribution)成功意味着 SDK 已将数据加入队列。SDK 会在后台将数据发送给 Adapty，并在网络出错时自动重试。如果在 Adapty 处理数据之前调用 `getFlow`，用户可能会看到针对不同目标受众的流程。 |
+| 保持默认的 5 秒 `loadTimeout`，或设置其他合适的值，并为 **All users** 目标受众准备好[备用文件](fallback-flows)。 | 将 `loadTimeout` 设置得过大，使其实际上永远不会触发。 | 如果超时永远不触发，网络较差的用户会看到空白屏幕，直到网络恢复——或者直接关闭应用。 |
 
 有关 `fetchPolicy` 和 `loadTimeout` 参数的说明，请参阅[获取自定义付费墙和产品](fetch-paywalls-and-products-android)；有关如何选择合适版位的说明，请参阅[版位](placements)。
 
 ## 预加载版位 \{#preload-placements\}
 
 :::info
-`preloadFlows` 和 `preloadFlowsForDefaultAudience` 从 SDK 4.1 版本起可用。
+`preloadFlows` 和 `preloadFlowsForDefaultAudience` 方法需要 Android SDK 4.1.0 或更高版本。
 :::
 
-`preloadFlows` 会提前缓存流程 JSON，每个版位发起一次请求。之后的用法与平时一样：通过 `getFlow` 获取流程，通过 `getFlowConfiguration` 获取其视图配置。
+预加载需要网络连接。SDK 可以在不更新应用的情况下刷新缓存的流程 JSON。若要在首次启动时让 **All users** 流程在离线状态下也可用，请[下载备用文件](fallback-flows#download-the-fallback-file)并将其打包到应用中。如需更新该文件，需发布新版本的应用。
 
-`fetchPolicy` 决定后续 `getFlow` 优先从哪一层读取数据，而不是能否访问缓存：
+`preloadFlows` 方法会提前缓存流程的 JSON 数据。SDK 会分别请求每个版位。如果 Adapty 拒绝了过期的市场细分 ID，SDK 可以使用新 ID 重试请求。预加载完成后，调用 `getFlow` 来获取流程。对于使用 Flow & Paywall Builder 布局的流程，调用 `getFlowConfiguration` 来加载布局。
 
-- `ReturnCacheDataElseLoad` 优先读取预加载的副本，仅在缓存为空时才发起网络请求。`ReturnCacheDataIfNotExpiredElseLoad(maxAgeMillis)` 行为相同，但仅在副本的存储时间不超过 `maxAgeMillis` 时生效。
-- 默认策略 `ReloadRevalidatingCacheData` 优先走网络，仅在请求失败或超时时回退到预加载的副本。
+`fetchPolicy` 参数设置 `getFlow` 读取设备缓存和访问服务器的顺序。
 
-无论哪种方式，预加载都有价值，只是效果不同：缓存优先策略会直接省去网络请求，而默认策略则保留请求，同时获得一个可供回退的热缓存副本。
+- `ReturnCacheDataElseLoad` 优先读取预加载的副本，若无匹配缓存则从服务器请求流程。`ReturnCacheDataIfNotExpiredElseLoad(maxAgeMillis)` 在无匹配副本或副本超过 `maxAgeMillis` 毫秒时从服务器请求流程。
+- 默认值 `ReloadRevalidatingCacheData` 通常优先从服务器请求流程。若请求失败或超时，SDK 可返回匹配的预加载副本。
 
-在您知道本次会话需要哪些版位、但暂时不想展示时使用——例如，在 `activate` 和 `identify` 完成之后，为用户尚未点击的按钮背后的流程预加载。
+在 Android SDK 4.9.0 及更高版本中，即使使用缓存优先策略，`getFlow` 也可以重新请求流程。如果用户画像属于某个市场细分且未分配实验变体，SDK 会将该市场细分以及用户对[跨版位 A/B 测试](ab-test-types#crossplacement-ab-test-limitations)的资格与缓存值进行比较。如果任一项不同，SDK 将联系服务器。
+
+在跨版位 A/B 测试中，SDK 可以通过任意策略从缓存中返回用户分配的实验变体。如果 SDK 无法加载已分配的实验变体，请[检查错误并重试版位](android-use-fallback-paywalls#crossplacement-ab-tests)。对于在 Adapty 看板中标记为 **Test user** 的用户画像，SDK 始终优先联系服务器。
+
+要预加载流程，请在知道本次会话需要哪些版位时调用 `preloadFlows` 方法。例如，在激活 SDK 后，可以预加载用户尚未点击的按钮背后的流程。
 
 <Tabs groupId="current-os" queryString>
 
@@ -87,26 +91,26 @@ Adapty.getFlow("main_paywall", AdaptyPlacementFetchPolicy.ReturnCacheDataElseLoa
 
 **以下行为需注意：**
 
-- 该回调仅在所有版位都尝试完毕后才会触发，并统一报告各版位的失败情况。某个版位的失败不会阻止其他版位的处理。
-- 如果某个版位超时、遇到服务器错误或网络错误，SDK 会回退到该版位的备用变体。其他类型的失败则按原样上报。
-- 预加载仅用于预热缓存，不会返回内容——你仍需调用 `getFlow` 来显示内容。
+- 该回调仅在所有版位均已尝试后触发，并会一并报告各版位的失败情况。某个版位的失败不会影响其他版位的处理。
+- 如果请求超时，或因网络/服务器错误而失败，SDK 会向备用服务器请求 **All users** 变体。若该请求同样失败，SDK 将在 `preloadErrors` 属性中报告错误。
+- 预加载仅用于预热缓存，不返回内容——您仍需调用 `getFlow` 来展示内容。
 
 ### 预加载涵盖的内容 \{#what-a-preload-covers\}
 
-流程分层加载到屏幕。预加载覆盖第一层，与 `getFlow` 的行为完全一致：
+一个流程分层加载到屏幕上。预加载覆盖第一层，与 `getFlow` 的作用完全相同：
 
 | 层级 | 由谁获取 | 是否被预加载预热 |
 |---|---|---|
-| Flow JSON — 选定的实验变体、其产品 ID 及远程配置 | `getFlow` | 是 |
-| UI 布局 — 屏幕的结构、样式与文字 | `getFlowConfiguration` | 否 |
+| Flow JSON — 版位的变体、其产品 ID 及远程配置 | `getFlow` | 是 |
+| UI 布局 — 屏幕的结构、样式和文本 | `getFlowConfiguration` | 否 |
 | 图片，包括用于替代视频元素的静态帧 | `getFlowConfiguration`，在后台执行 | 否 |
 | 视频文件 | ExoPlayer，在屏幕渲染时加载 | 否。SDK 最多缓存 50 MB 的已播放视频 |
 
 `getFlowConfiguration` 按以下顺序在三个位置查找布局：
 
 1. SDK 的磁盘缓存，在应用重启后仍然有效。
-2. 如果你在上次发布流程后下载了[备用文件](android-use-fallback-paywalls)（适用于 SDK 4.4 及更高版本）。
-3. Adapty 服务器（通过网络）。即使已预加载，这仍需一次网络往返。SDK 会在应用首次展示每个已发布版本的流程时发起此请求；在 SDK 4.6 及更高版本中，当用户[切换到其他语言环境](android-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk)后也会重新请求。之后，SDK 会将布局保存到磁盘缓存。
+2. 你的[备用文件](android-use-fallback-paywalls)（如果其中包含匹配的布局）。从 Android SDK 4.1.0 起，SDK 可以从该文件中读取布局。在发布流程后，[下载适用于你 SDK 版本的文件](fallback-flows#download-the-fallback-file)。
+3. 通过网络从 Adapty 获取。即使已预加载，这仍会产生一次网络往返请求。SDK 会在应用首次展示每个已发布版本的流程时发起此请求，在 SDK 4.6 及更高版本中，当用户[切换到其他语言环境](android-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk)时也会触发。随后，SDK 会将布局保存到磁盘缓存。
 
 一旦 SDK 获取到布局，就会独立开始缓存图片，不会阻塞屏幕显示，也不会有回调或错误来通知缓存完成。
 
@@ -128,13 +132,17 @@ Adapty.preloadFlows(listOf("onboarding", "main_paywall")) { error ->
 
 `preloadErrors` 仅存在于 `AdaptyPreloadPlacementsError` 上，因此请先确认类型——其他 `AdaptyError` 来自版位级别失败以外的原因。
 
-### 跳过目标受众细分 \{#skip-audience-segmentation\}
+### 跳过目标受众分群 \{#skip-audience-segmentation\}
 
-如需在完全不等待目标受众细分的情况下预热缓存，请使用默认受众实验变体。该方法不需要 `loadTimeout`：
+要为**全体用户**预加载流程而不进行目标受众定向，请调用 `preloadFlowsForDefaultAudience` 方法。SDK 会将流程 JSON 从 Adapty 下载到设备缓存中。与应用一起打包的[备用文件](fallback-flows)保持不变。该方法不接受 `loadTimeout` 参数。若要预加载用户在跨版位 A/B 测试中被分配到的实验变体，请调用 `preloadFlows`。
 
 ```kotlin showLineNumbers
 Adapty.preloadFlowsForDefaultAudience(listOf("main_paywall")) { error -> }
 ```
+
+在 Android SDK 4.9.0 及更高版本中，SDK 会单独缓存**所有用户**的实验变体。如需优先读取此缓存，请使用缓存优先策略调用 `getFlowForDefaultAudience`。
+
+如果缓存中只有**所有用户**的实验变体，`getFlow` 会向服务器请求针对性的流程。如果请求失败，SDK 可以返回[已缓存的**所有用户**实验变体](android-use-fallback-paywalls#how-the-sdk-selects-a-fallback)。
 
 ## 从应用包中显示第一屏媒体内容 \{#show-first-screen-media-from-the-app-bundle\}
 
@@ -179,9 +187,9 @@ val flowView = AdaptyUI.getFlowView(
 
 对于网络状况持续较差的市场（农村地区、交通沿线、受路由问题影响的地区）：
 
-- 将 `fetchPolicy` 设置为 `AdaptyPlacementFetchPolicy.ReturnCacheDataElseLoad`，仅首次加载除外。
-- 在应用中内置[备用文件](fallback-flows)，该文件覆盖所有版位。
-- 在速度与定向精准度之间合理权衡 `loadTimeout`。超时时间越短，用户越早看到备用内容，但备用内容只面向 **All Users** 目标受众，不考虑市场细分。超时时间越长，定向流程就有更多时间完成加载。
-- [保持流程轻量化](flow-size)，使布局下载更快。
-- 升级到 SDK 4.6 或更高版本。该版本仅下载默认语言以及第一个与 [`preferredLocales`](android-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk) 匹配的语言对应的布局。
-- 不要将流程展示与 `getProfile` 绑定。独立调用 `getFlow`，避免因用户画像加载缓慢而阻塞界面。
+- 将 `fetchPolicy` 设置为 `AdaptyPlacementFetchPolicy.ReturnCacheDataElseLoad`，仅首次获取时除外。
+- 在应用中内置一个[备用文件](fallback-flows)。该文件包含每个版位的 **All users** 流程，并[排除跨版位 A/B 测试](fallback-flows#crossplacement-ab-tests)。
+- 在速度与精准定向之间合理权衡 `loadTimeout`。超时时间越短，服务器返回目标流程的时间就越少。最短值为 1 秒。如果请求超时，SDK 可以返回[缓存的实验变体或备用内容](android-use-fallback-paywalls#how-the-sdk-selects-a-fallback)。**All users** 实验变体会忽略市场细分和归因。
+- [保持流程轻量化](flow-size)，以便布局下载更快。
+- 升级至 SDK 4.6 或更高版本。该版本仅下载默认语言以及与 [`preferredLocales`](android-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk) 匹配的第一个语言的布局。
+- 不要将流程显示与 `getProfile` 绑定。独立调用 `getFlow`，避免因用户画像加载缓慢而阻塞 UI。

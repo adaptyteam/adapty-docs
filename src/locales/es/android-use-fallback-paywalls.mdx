@@ -14,6 +14,7 @@ Los paywalls de respaldo son compatibles con Android SDK v2.11 y versiones poste
 
 1. Mueve el archivo de configuración de respaldo al directorio `assets` o `res/raw` de tu proyecto Android.
 2. Llama al método `.setFallback` **antes** de obtener el flow, paywall u onboarding de destino.
+
 <Tabs groupId="current-os" queryString>
 <TabItem value="kotlin" label="Kotlin" default>
 ```kotlin showLineNumbers
@@ -50,6 +51,33 @@ Adapty.setFallback(location, callback);
 ```
 </TabItem>
 </Tabs>
+
 | Parámetro    | Descripción                                                  |
 | :----------- | :----------------------------------------------------------- |
 | **location** | El objeto [FileLocation](https://android.adapty.io/adapty/com.adapty.utils/-file-location/-companion/) para el archivo de configuración de respaldo |
+
+## Cómo el SDK selecciona un paywall de respaldo \{#how-the-sdk-selects-a-fallback\}
+
+En Android SDK 4.9.0 y versiones posteriores, los métodos `getFlow` y `getOnboarding` buscan un paywall de respaldo si la solicitud a la API de Adapty supera el tiempo de espera o falla con un error de red o del servidor. El SDK devuelve la primera coincidencia en este orden, con [una excepción para las pruebas A/B Crossplacement](#crossplacement-ab-tests).
+
+1. Una variante en caché para el segmento actual del usuario, aunque su elegibilidad para una prueba A/B entre placements haya cambiado.
+2. Una variante en caché para **All users**.
+3. La variante **All users** del servidor de respaldo.
+4. La variante **All users** del archivo de respaldo que incluiste en la app.
+5. Una variante que el SDK almacenó en caché para un segmento anterior del mismo perfil.
+
+### Pruebas A/B entre placements \{#crossplacement-ab-tests\}
+
+En una [prueba A/B entre placements](ab-test-types#crossplacement-ab-test-limitations), pasa el ID del placement a `getFlow` como de costumbre. Una vez que el SDK solicita la variante asignada al usuario para ese placement, solo puede devolver esa variante.
+
+Si la solicitud supera el tiempo de espera o falla por un error de red o de servidor, el SDK busca el ID de la variante asignada en la caché, luego en el servidor de respaldo y, por último, en el archivo incluido en el bundle. Los [archivos de respaldo excluyen las pruebas A/B entre placements](fallback-flows#limitations), por lo que el archivo no puede proporcionar la variante asignada.
+
+Después de que `getFlow` tenga éxito para el primer placement de la prueba, llama al [método `preloadFlows`](android-optimize-paywall-fetching#preload-placements) para los siguientes placements de la prueba mientras el dispositivo esté online. El método `preloadFlowsForDefaultAudience` solicita únicamente el flow de **All users**.
+
+Para evitar una pantalla en blanco, mantén visible la pantalla actual hasta que `getFlow` tenga éxito. Para un flow del Flow & Paywall Builder, espera a que el método `getFlowConfiguration` cargue el layout antes de cambiar de pantalla.
+
+Si `getFlow` devuelve `AdaptyResult.Error`, lee el código de error en `result.error.adaptyErrorCode` y el mensaje en `result.error.message`.
+
+- **Error de conexión**: Cuando el dispositivo se reconecte, reintenta `getFlow` con el mismo placement ID.
+- **Timeout**: Si el código de error es `REQUEST_FAILED` y el mensaje indica `Request timed out`, aumenta el valor de `loadTimeout` y reintenta `getFlow` para el mismo placement.
+- **Variante no encontrada**: Si el mensaje de error `BAD_REQUEST` contiene `VARIATION_DOES_NOT_EXIST_ERROR`, compara el placement ID de tu app con el ID del Adapty Dashboard. Verifica que el placement pertenezca a la prueba. Si el error persiste, [activa el registro detallado](sdk-installation-android#logging) y [envía los logs a soporte](android-sdk-error-handling#other-issues).

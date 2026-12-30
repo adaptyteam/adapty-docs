@@ -28,13 +28,15 @@ rank: 95
 
 如果你已在编辑工具中设计好了流程或付费墙，就无需在移动应用代码中手动处理渲染逻辑来向用户展示它。这类流程或付费墙本身已包含展示内容和展示方式的全部信息。不过，你仍需通过版位获取其 ID 和视图配置，然后在移动应用中将其呈现给用户。
 
-为确保最佳性能，请尽早获取流程或付费墙及其[视图配置](android-get-pb-paywalls#fetch-the-view-configuration)，以便在向用户展示之前留出足够时间下载图片。
+为确保最佳性能，请尽早获取流程或付费墙及其[视图配置](android-get-pb-paywalls#fetch-the-view-configuration)，以便在向用户展示之前有足够的时间完成图片下载。
 
 :::tip
-如需同时预热多个版位，请调用 [`preloadFlows`](android-optimize-paywall-fetching#preload-placements)（Android SDK 4.1+）。它仅缓存版位 JSON，因此您仍需获取视图配置以取得页面结构和图片。
+要提前下载多个版位的流程 JSON，请调用 [`preloadFlows` 方法](android-optimize-paywall-fetching#preload-placements)（Android SDK 4.1.0 及更高版本）。要优先使用缓存，请在 `getFlow` 的 `fetchPolicy` 参数中传入 `AdaptyPlacementFetchPolicy.ReturnCacheDataElseLoad`。视图配置中的布局和图片需分别获取。
+
+要在设备首次启动时处于离线状态的情况下也能展示 **All users** 流程，请[将备用文件打包到应用中](fallback-flows)。
 :::
 
-使用 `getFlow` 方法获取流程或付费墙：
+要获取流程或付费墙，请调用 `getFlow` 方法。
 
 <Tabs groupId="current-os" queryString>
 
@@ -85,8 +87,8 @@ Parameters:
 | 参数 | 是否必填 | 描述 |
 |---------|--------|-----------|
 | **placementId** | 必填 | 目标[版位](placements)的标识符。这是您在 Adapty 看板中创建版位时指定的值。 |
-| **fetchPolicy** | 默认值：`AdaptyPlacementFetchPolicy.Default` | <p>`fetchPolicy` 设置 SDK 检查服务器和设备缓存以获取流程或付费墙的顺序。`AdaptyPlacementFetchPolicy.Default` 是 `ReloadRevalidatingCacheData` 的别名。使用此策略时，SDK 会向服务器请求最新版本。如果请求失败，SDK 可以返回缓存副本。在[跨版位 A/B 测试](ab-test-types#crossplacement-ab-test-limitations)中，SDK 可以从缓存中返回用户已分配的实验变体，而无需向服务器发起请求。</p><p></p><p>不过，如果您认为用户的网络连接不稳定，可以考虑使用 `AdaptyPlacementFetchPolicy.ReturnCacheDataElseLoad`，该策略将顺序反转——优先读取缓存，仅在没有缓存时才向服务器请求。用户可能无法获取最新数据，但无论网络状况多差，加载速度都会更快。缓存会定期更新，因此在会话期间使用缓存以避免网络请求是安全的。</p><p></p><p>第三种策略 `AdaptyPlacementFetchPolicy.ReturnCacheDataIfNotExpiredElseLoad(maxAgeMillis)` 介于两者之间：当缓存副本的时效在 `maxAgeMillis` 以内时优先读取缓存，超过该时效后则向服务器请求。</p><p></p><p>请注意，重启应用后缓存仍然保留，只有在重新安装应用或手动清除时才会被清空。</p><p></p><p>Adapty SDK 在本地以两层方式存储流程和付费墙：上述定期更新的缓存，以及[备用付费墙](fallback-paywalls)。我们还使用 CDN 加速获取，并在 CDN 不可用时提供独立的备用服务器。如果 SDK 回退到本地副本，用户可能会看到旧版本。</p> |
-| **loadTimeout** | 默认值：5 秒 | <p>此值限制该方法的超时时间。如果 Adapty 服务器未能及时响应或返回错误，SDK 将返回缓存的流程。如果没有缓存且服务器超时或返回服务器错误，SDK 将从备用服务器（仅服务于版位 **All Users** 目标受众的 CDN 副本）请求流程。作为最后手段，SDK 将从您的[备用文件](android-use-fallback-paywalls)返回流程。</p><p>请注意，在极少数情况下，此方法的实际超时时间可能略晚于 `loadTimeout` 中指定的时间，因为底层操作可能由多个不同请求组成。</p><p>对于 Android：您可以使用扩展函数创建 `TimeInterval`（例如 `5.seconds`，其中 `.seconds` 来自 `import com.adapty.utils.seconds`），或使用 `TimeInterval.seconds(5)`。若要不设限制，请使用 `TimeInterval.INFINITE`。</p> |
+| **fetchPolicy** | 默认值：`AdaptyPlacementFetchPolicy.Default` | <p>`fetchPolicy` 设置 SDK 检查服务器和设备缓存以获取流程或付费墙的顺序。`AdaptyPlacementFetchPolicy.Default` 是 `ReloadRevalidatingCacheData` 的别名。使用此策略时，SDK 会向服务器请求最新版本。如果请求失败，SDK 可以返回缓存副本。</p><p>若要在网络不稳定时减少网络请求，可将 `AdaptyPlacementFetchPolicy.ReturnCacheDataElseLoad` 作为 `fetchPolicy` 传入。SDK 会优先检查缓存，仅在没有匹配副本时才联系服务器。用户可能会看到旧版本。使用 `AdaptyPlacementFetchPolicy.ReturnCacheDataIfNotExpiredElseLoad(maxAgeMillis)` 时，如果没有匹配副本或副本的时间超过 `maxAgeMillis` 毫秒，SDK 会向服务器请求新副本。</p><p>在 Android SDK 4.9.0 及更高版本中，当用户的市场细分发生变化时，`getFlow` 可以向服务器请求版位，即使使用[缓存优先策略](android-optimize-paywall-fetching#preload-placements)也不例外。</p><p>在[跨版位 A/B 测试](ab-test-types#crossplacement-ab-test-limitations)中，SDK 可以使用任意策略从缓存中返回用户已分配的实验变体。对于在 Adapty 看板中标记为 **Test user** 的用户画像，SDK 始终优先联系服务器。</p><p>缓存在应用重启后仍会保留。SDK 可以删除较旧的条目以释放空间。</p> |
+| **loadTimeout** | 默认值：5 秒 | <p>此值限制 SDK 等待服务器响应的最长时间，最小值为 1 秒。如果请求失败或超时，SDK 可以从缓存、备用服务器或您的[备用文件](android-use-fallback-paywalls)中返回副本。在 Android SDK 4.9.0 及更高版本中，[备用顺序](android-use-fallback-paywalls#how-the-sdk-selects-a-fallback)取决于用户的市场细分。一旦 SDK 请求了[已分配的跨版位 A/B 测试实验变体](android-use-fallback-paywalls#crossplacement-ab-tests)，则只能返回该实验变体。</p><p>如果 SDK 发出了多次请求，`getFlow` 的耗时可能会超过 `loadTimeout`。</p><p>要设置超时，请传入 `TimeInterval` 值，例如 `TimeInterval.seconds(5)` 或使用 `import com.adapty.utils.seconds` 后的 `5.seconds`。要禁用超时，请传入 `TimeInterval.INFINITE`。</p> |
 
 响应参数：
 
@@ -102,14 +104,14 @@ Parameters:
 - **`false`** — 该版位是一个没有编辑工具 UI 的自定义付费墙。请[自行渲染](present-remote-config-paywalls-android)。
 
 :::important
-如果[流程状态](builder-save-publish#flow-status)为 **Unpublished changes**，版位仍会提供上次已发布的版本。当所有编辑内容准备好向用户发布时，请[发布流程](builder-save-publish#publish-a-flow)。如果应用仍显示旧版本，请[验证版位 ID、目标受众和获取策略](android-troubleshoot-flows#a-flow-doesnt-load)。
+如果[流程状态](builder-save-publish#flow-status)为 **Unpublished changes**，版位仍会展示上一个已发布的版本。当所有编辑内容准备好向用户开放时，请[发布流程](builder-save-publish#publish-a-flow)。如果应用仍显示旧版本，请[检查版位 ID、目标受众及获取策略](android-troubleshoot-flows#a-flow-doesnt-load)。
 :::
 
 <Tabs groupId="current-os" queryString>
 
 <TabItem value="kotlin" label="Kotlin" default>
 
-使用 `getFlowConfiguration` 方法加载视图配置。
+要加载视图配置，请调用 `getFlowConfiguration` 方法。
 
 <Tabs groupId="android-sdk-version" queryString>
 <TabItem value="4.5" label="SDK 4.5 or later" default>
@@ -175,7 +177,7 @@ AdaptyUI.getFlowConfiguration(flow, loadTimeout = 10.seconds) { result ->
 </TabItem>
 <TabItem value="java" label="Java" default>
 
-使用 `getFlowConfiguration` 方法加载视图配置。
+要加载视图配置，请调用 `getFlowConfiguration` 方法。
 
 <Tabs groupId="android-sdk-version" queryString>
 <TabItem value="4.5" label="SDK 4.5 or later" default>
@@ -251,7 +253,7 @@ AdaptyUI.getFlowConfiguration(flow, null, TimeInterval.seconds(10), result -> {
 
 通常情况下，流程和付费墙的获取几乎是即时完成的，无需担心速度问题。但如果你配置了大量目标受众和版位，且用户的网络连接较差，获取流程或付费墙可能会比预期耗时更长。在这种情况下，你可能希望优先展示默认流程或付费墙，以保障流畅的用户体验，而不是让用户看到空白页面。
 
-要解决这一问题，您可以使用 `getFlowForDefaultAudience` 方法，该方法会获取指定版位在 **All Users** 目标受众下的流程或付费墙。但请务必了解，推荐的方式是通过 `getFlow` 方法来获取流程或付费墙，详见上方的[获取流程/付费墙](#fetch-flowpaywall)部分。
+要获取版位 **All users** 目标受众的流程或付费墙，请调用 `getFlowForDefaultAudience` 方法（Android SDK 4.0.0 及更高版本）。
 
 <FlowDefaultAudienceWarning />
 
@@ -291,10 +293,10 @@ Adapty.getFlowForDefaultAudience("YOUR_PLACEMENT_ID", result -> {
 
 </Tabs>
 
-| 参数 | 是否必须 | 描述 |
+| 参数 | 是否必填 | 描述 |
 |---------|--------|-----------|
-| **placementId** | 必须 | [版位](placements)的标识符。这是您在 Adapty 看板中创建版位时指定的值。 |
-| **fetchPolicy** | 默认值：`AdaptyPlacementFetchPolicy.Default` | <p>`fetchPolicy` 设置 SDK 检查服务器和设备缓存以获取流程或付费墙的顺序。`AdaptyPlacementFetchPolicy.Default` 是 `ReloadRevalidatingCacheData` 的别名。使用此策略时，SDK 会向服务器请求最新版本；如果请求失败，SDK 可以返回缓存的副本。在[跨版位 A/B 测试](ab-test-types#crossplacement-ab-test-limitations)中，SDK 可以直接从缓存返回用户已分配的实验变体，而无需请求服务器。</p><p></p><p>但是，如果您认为用户的网络环境不稳定，可以考虑使用 `AdaptyPlacementFetchPolicy.ReturnCacheDataElseLoad`，该策略与前者相反——优先读取缓存，仅在缓存为空时才请求服务器。用户可能无法获取绝对最新的数据，但无论网络状况多差，加载速度都会更快。缓存会定期更新，因此在会话期间使用缓存来避免网络请求是安全的。</p><p></p><p>第三种策略 `AdaptyPlacementFetchPolicy.ReturnCacheDataIfNotExpiredElseLoad(maxAgeMillis)` 介于两者之间：当缓存副本的存在时间小于 `maxAgeMillis` 时优先读取缓存，超过该时间后则请求服务器。</p><p></p><p>请注意，重启应用不会清除缓存，只有在重新安装应用或手动清理时，缓存才会被清除。</p> |
+| **placementId** | 必填 | [版位](placements)的标识符。这是您在 Adapty 看板中创建版位时指定的值。 |
+| **fetchPolicy** | 默认值：`AdaptyPlacementFetchPolicy.Default` | <p>`fetchPolicy` 设置 SDK 检查服务器和设备缓存以获取流程或付费墙的顺序。`AdaptyPlacementFetchPolicy.Default` 是 `ReloadRevalidatingCacheData` 的别名。使用此策略时，SDK 会向服务器请求最新版本。如果请求失败，SDK 可以返回缓存副本。</p><p>若要在不稳定的网络连接下减少网络请求，可将 `AdaptyPlacementFetchPolicy.ReturnCacheDataElseLoad` 作为 `fetchPolicy` 传入。SDK 会优先检查缓存，仅在没有匹配副本时才联系服务器。用户可能会看到旧版本。使用 `AdaptyPlacementFetchPolicy.ReturnCacheDataIfNotExpiredElseLoad(maxAgeMillis)` 时，如果缓存中没有匹配副本，或副本的缓存时间超过 `maxAgeMillis` 毫秒，SDK 会向服务器请求最新副本。</p><p>在 Android SDK 4.9.0 及更高版本中，`getFlowForDefaultAudience` 会为**所有用户**检查一个独立的缓存。如果请求失败，SDK 会检查该缓存以及您的[备用文件](android-use-fallback-paywalls)。如果缓存和文件中都有匹配副本，SDK 会返回较新的那个。</p><p>在[跨版位 A/B 测试](ab-test-types#crossplacement-ab-test-limitations)中，使用任意策略时，SDK 都可以从缓存中返回用户已分配的实验变体。对于在 Adapty 看板中标记为**测试用户**的用户画像，SDK 始终优先联系服务器。</p><p>缓存在应用重启后仍会保留。SDK 可能会删除较旧的条目以释放空间。</p> |
 
 ## 自定义资产 \{#customize-assets\}
 
@@ -434,12 +436,12 @@ Adapty.getPaywall("YOUR_PLACEMENT_ID", "en", AdaptyPlacementFetchPolicy.Default,
 
 Parameters:
 
-| 参数 | 必要性 | 描述 |
+| 参数 | 是否必填 | 说明 |
 |---------|--------|-----------|
-| **placementId** | 必填 | 所需[版位](placements)的标识符。这是您在 Adapty 看板中创建版位时指定的值。 |
-| **locale** | <p>可选</p><p>默认值：`en`</p> | <p>付费墙本地化的标识符。该参数应为由减号（**-**）分隔的一个或两个子标签组成的语言代码。第一个子标签表示语言，第二个子标签表示地区。</p><p></p><p>示例：`en` 表示英语，`pt-br` 表示巴西葡萄牙语。</p><p>有关语言代码及推荐使用方式的更多信息，请参阅[本地化与语言代码](localizations-and-locale-codes)。</p> |
-| **fetchPolicy** | 默认值：`AdaptyPlacementFetchPolicy.Default` | <p>`fetchPolicy` 设置 SDK 优先读取哪一层数据，而非决定是否可以使用缓存。默认情况下，SDK 优先请求服务器，若请求失败则返回缓存数据。我们推荐使用此方式，因为它可确保用户始终获取最新数据。</p><p></p><p>但如果您认为用户的网络环境不稳定，可以考虑使用 `AdaptyPlacementFetchPolicy.ReturnCacheDataElseLoad`，该策略与默认策略顺序相反——优先读取缓存，仅在无缓存时才请求服务器。用户获取的数据可能不是最新的，但无论网络状况如何，加载速度都会更快。缓存会定期更新，因此在会话期间使用缓存以减少网络请求是安全的。</p><p></p><p>第三种策略 `AdaptyPlacementFetchPolicy.ReturnCacheDataIfNotExpiredElseLoad(maxAgeMillis)` 介于两者之间：当缓存时间未超过 `maxAgeMillis` 时优先读取缓存，超过后则请求服务器。</p><p></p><p>请注意，缓存在应用重启后仍会保留，仅在应用重新安装或手动清理时才会被清除。</p><p></p><p>Adapty SDK 在两层本地存储中保存付费墙：上述定期更新的缓存以及[备用付费墙](fallback-paywalls)。我们还使用 CDN 以加快付费墙的获取速度，并在 CDN 无法访问时提供独立的备用服务器。该系统旨在确保您始终获取最新版本的付费墙，同时在网络条件较差的情况下也能保证可靠性。</p> |
-| **loadTimeout** | 默认值：5 秒 | <p>该值限制此方法的超时时间。如果 Adapty 服务器未能及时响应或返回错误，SDK 将从备用服务器（仅面向版位 **All Users** 受众的 CDN 副本）、缓存或您的[备用文件](android-use-fallback-paywalls)中返回付费墙。</p><p>请注意，在极少数情况下，此方法的实际超时时间可能略长于 `loadTimeout` 中指定的值，因为该操作在底层可能由多个请求组成。</p><p>对于 Android：您可以使用扩展函数创建 `TimeInterval`（例如 `5.seconds`，其中 `.seconds` 来自 `import com.adapty.utils.seconds`），或使用 `TimeInterval.seconds(5)`。若不设置限制，请使用 `TimeInterval.INFINITE`。</p> |
+| **placementId** | 必填 | 目标[版位](placements)的标识符。这是您在 Adapty 看板中创建版位时指定的值。 |
+| **locale** | <p>可选</p><p>默认值：`en`</p> | <p>付费墙本地化的标识符。该参数应为语言代码，由一个或两个子标签组成，以连字符（**-**）分隔。第一个子标签表示语言，第二个子标签表示地区。</p><p></p><p>示例：`en` 表示英语，`pt-br` 表示巴西葡萄牙语。</p><p>有关语言环境代码及推荐使用方式的更多信息，请参阅[本地化与语言环境代码](localizations-and-locale-codes)。</p> |
+| **fetchPolicy** | 默认值：`AdaptyPlacementFetchPolicy.Default` | <p>`fetchPolicy` 设置 SDK 读取设备缓存和访问服务器的顺序。所有策略都允许 SDK 返回缓存副本。默认情况下，SDK 优先请求服务器，若请求失败则返回缓存数据。我们推荐使用此策略以优先获取最新发布的版本。</p><p></p><p>但如果您认为用户的网络环境不稳定，可以考虑使用 `AdaptyPlacementFetchPolicy.ReturnCacheDataElseLoad`，该策略与默认策略相反——优先读取缓存，仅在无缓存时才请求服务器。用户获取到的数据可能不是最新的，但无论网络状况如何，加载速度都会更快。SDK 可以在会话期间无需网络请求即可返回缓存的付费墙。</p><p></p><p>第三种策略 `AdaptyPlacementFetchPolicy.ReturnCacheDataIfNotExpiredElseLoad(maxAgeMillis)` 介于两者之间：当缓存副本未超过 `maxAgeMillis` 时优先读取缓存，超过后则请求服务器。</p><p></p><p>请注意，缓存在应用重启后仍会保留，只有在重新安装应用或手动清理时才会清除。</p><p></p><p>Adapty SDK 在本地以两层方式存储付费墙：上述定期更新的缓存，以及[备用付费墙](fallback-paywalls)。SDK 通过 CDN 获取付费墙以加快分发速度。若请求超时，SDK 可尝试单独的备用服务器。缓存或备用付费墙可能与最新发布的版本有所不同。</p> |
+| **loadTimeout** | 默认值：5 秒 | <p>该值限制此方法的超时时间。如果 Adapty 服务器未能及时响应或返回错误，SDK 将从备用服务器（仅提供版位**所有用户**目标受众的 CDN 副本）、缓存或您的[备用文件](android-use-fallback-paywalls)中返回付费墙。</p><p>请注意，在极少数情况下，此方法的超时时间可能略晚于 `loadTimeout` 中指定的值，因为该操作在内部可能由多个不同请求组成。</p><p>对于 Android：您可以使用扩展函数创建 `TimeInterval`（例如 `5.seconds`，其中 `.seconds` 来自 `import com.adapty.utils.seconds`），或使用 `TimeInterval.seconds(5)`。若要禁用超时，请传入 `TimeInterval.INFINITE`。</p> |
 
 响应参数：
 
@@ -581,9 +583,9 @@ Adapty.getPaywallForDefaultAudience("YOUR_PLACEMENT_ID", "en", result -> {
 
 | 参数 | 是否必填 | 描述 |
 |---------|--------|-----------|
-| **placementId** | 必填 | [版位](placements)的标识符。这是您在 Adapty 看板中创建版位时指定的值。 |
-| **locale** | <p>可选</p><p>默认值：`en`</p> | <p>[付费墙本地化](add-remote-config-locale)的标识符。该参数应为由一个或多个子标签组成的语言代码，子标签之间用减号（**-**）分隔。第一个子标签表示语言，第二个子标签表示地区。</p><p></p><p>示例：`en` 表示英语，`pt-br` 表示巴西葡萄牙语。</p><p></p><p>有关语言区域代码及其使用建议，请参阅[本地化与语言区域代码](localizations-and-locale-codes)。</p> |
-| **fetchPolicy** | 默认值：`AdaptyPlacementFetchPolicy.Default` | <p>`fetchPolicy` 决定 SDK 优先读取哪一层数据，而非是否可以使用缓存。默认情况下，SDK 会先请求服务器，若请求失败则返回缓存数据。我们推荐此方案，因为它能确保用户始终获取最新数据。</p><p></p><p>但如果您认为用户的网络连接不稳定，可以考虑使用 `AdaptyPlacementFetchPolicy.ReturnCacheDataElseLoad`，该策略会反转上述顺序——优先读取缓存，仅在缓存为空时才请求服务器。用户获取的数据可能不是最新的，但无论网络状况如何，都能体验到更快的加载速度。缓存会定期更新，因此在会话期间使用缓存以减少网络请求是安全的。</p><p></p><p>第三种策略 `AdaptyPlacementFetchPolicy.ReturnCacheDataIfNotExpiredElseLoad(maxAgeMillis)` 介于两者之间：当缓存数据的时间早于 `maxAgeMillis` 时优先读取缓存，超过该时间后则请求服务器。</p><p></p><p>请注意，重启应用后缓存依然保留，只有在重新安装应用或手动清理时才会被清除。</p> |
+| **placementId** | 必填 | [版位](placements)的标识符。这是你在 Adapty 看板中创建版位时指定的值。 |
+| **locale** | <p>可选</p><p>默认值：`en`</p> | <p>[付费墙本地化](add-remote-config-locale)的标识符。该参数应为语言代码，由一个或多个子标签组成，子标签之间以减号（**-**）分隔。第一个子标签表示语言，第二个子标签表示地区。</p><p></p><p>例如：`en` 表示英语，`pt-br` 表示巴西葡萄牙语。</p><p></p><p>有关语言环境代码及推荐用法的更多信息，请参阅[本地化与语言环境代码](localizations-and-locale-codes)。</p> |
+| **fetchPolicy** | 默认值：`AdaptyPlacementFetchPolicy.Default` | <p>`fetchPolicy` 决定了 SDK 读取设备缓存和请求服务器的顺序。所有策略都允许 SDK 返回缓存副本。默认情况下，SDK 优先请求服务器，若请求失败则返回缓存数据。我们推荐使用此策略以优先获取最新发布的版本。</p><p></p><p>但如果你认为用户的网络连接不稳定，可以考虑使用 `AdaptyPlacementFetchPolicy.ReturnCacheDataElseLoad`，该策略会反转上述顺序——优先读取缓存，仅在无缓存时才请求服务器。用户可能无法获取最新数据，但无论网络状况多差，加载速度都会更快。SDK 在会话期间无需发起网络请求即可返回缓存的付费墙。</p><p></p><p>第三种策略 `AdaptyPlacementFetchPolicy.ReturnCacheDataIfNotExpiredElseLoad(maxAgeMillis)` 介于两者之间：当缓存副本的时间早于 `maxAgeMillis` 时优先读取缓存，超过该时间后则请求服务器。</p><p></p><p>请注意，缓存在应用重启后仍会保留，仅在重新安装应用或手动清理时才会被清除。</p> |
 
 ## 自定义资源 \{#customize-assets\}
 

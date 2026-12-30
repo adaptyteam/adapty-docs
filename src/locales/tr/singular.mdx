@@ -57,10 +57,12 @@ Singular, 15 Temmuz 2026 tarihinde veya sonrasında oluşturulan hesaplar için 
 
 Singular hesabınız 15 Temmuz 2026'dan önce oluşturulduysa ve SDID etkin değilse bu adımı atlayabilirsiniz. Adapty olaylarınızı v1 Event API'ye gönderir ve herhangi bir uygulama kodu yazmanız gerekmez.
 
-1. Adapty'yi etkinleştirin, ardından Singular SDK'yı bir SDID callback'i ile başlatın: iOS'ta `sdidReceivedHandler`, Android'de `SDIDAccessorHandler`, React Native ve Flutter'da `sdidReceivedCallback`, Unity'de ise `SingularSdidAccessorHandler`.
-2. Singular'ın callback'i çağırmasını bekleyin. SDID, Singular SDK başladıktan sonra uygulamanıza asenkron olarak ulaşır. Singular, SDID cihazda zaten kayıtlı olsa bile her başlatmada callback'i çağırır.
-3. Callback içinde, SDID'yi `setIntegrationIdentifier()` ve `singular_sdid` anahtarıyla Adapty'ye iletin. Hiçbir Adapty SDK'sında bu anahtar için önceden tanımlanmış bir sabit bulunmadığından, anahtarı doğrudan string olarak yazın.
-4. `Adapty.identify()` fonksiyonunu yalnızca `setIntegrationIdentifier()` tamamlandıktan sonra çağırın. Adapty, etkinleştirme sırasında anonim bir profil oluşturur ve ardından `identify()` çözümlendiğinde tanımlı profile geçer. Bu geçiş sırasında ayarlanan bir SDID kaybolabilir.
+1. Adapty'yi etkinleştirin, ardından Singular SDK'yı bir SDID callback'iyle başlatın: iOS'ta `sdidReceivedHandler`, Android'de `SDIDAccessorHandler`, React Native ve Flutter'da `sdidReceivedCallback`, Unity'de ise `SingularSdidAccessorHandler`.
+2. SDID callback'ini bekleyin. Singular SDK başladıktan sonra, cihazda zaten bir SDID olsa bile her başlatmada callback'i asenkron olarak çağırır. `Adapty.identify()` işlemi devam ediyorsa, SDID'yi Adapty'ye iletmeden önce bunun başarıyla tamamlanmasını bekleyin.
+3. Callback içinde, `setIntegrationIdentifier()` fonksiyonunu ve `singular_sdid` anahtarını kullanarak SDID'yi Adapty'ye iletin. Hiçbir Adapty SDK'sı bu anahtar için önceden tanımlanmış bir sabit içermez; bu nedenle anahtarı string literal olarak yazın.
+4. `Adapty.identify()` başarıyla tamamlandıktan sonra Adapty profil ID'si değişirse, SDID'yi tekrar iletin.
+
+Adapty SDK 4.9.0 ile başlayarak, `setIntegrationIdentifier` başarıyı SDK mevcut profil için SDID'yi kuyruğa aldığı anda bildirir. SDK, kimliği arka planda Adapty'ye gönderir ve bir ağ hatası teslimatı engellerse otomatik olarak yeniden dener.
 
 <Tabs groupId="current-os" queryString>
 <TabItem value="swift" label="iOS (Swift)" default>
@@ -72,12 +74,12 @@ let config = SingularConfig(apiKey: "<SINGULAR_SDK_KEY>", andSecret: "<SINGULAR_
 config.sdidReceivedHandler = { sdid in
     Task {
         do {
+            // If sign-in is in progress, wait for Adapty.identify() to succeed first.
             try await Adapty.setIntegrationIdentifier(
                 AdaptyIntegrationIdentifier(key: "singular_sdid", value: sdid)
             )
-            // Uygulamanız kullanıcıları tanımlıyorsa burada Adapty.identify() çağırın
         } catch {
-            // hatayı işle
+            // handle the error
         }
     }
 }
@@ -94,14 +96,13 @@ val config = SingularConfig("<SINGULAR_SDK_KEY>", "<SINGULAR_SDK_SECRET>")
         override fun didSetSdid(result: String) {}
 
         override fun sdidReceived(result: String) {
+            // If sign-in is in progress, wait for Adapty.identify() to succeed first.
             Adapty.setIntegrationIdentifier(
                 AdaptyIntegrationIdentifier(AdaptyIntegrationIdentifier.Key("singular_sdid"), result)
             ) { error ->
                 if (error != null) {
                     // handle the error
-                    return@setIntegrationIdentifier
                 }
-                // Call Adapty.identify() here, if your app identifies users
             }
         }
     })
@@ -120,14 +121,13 @@ SingularConfig config = new SingularConfig("<SINGULAR_SDK_KEY>", "<SINGULAR_SDK_
 
         @Override
         public void sdidReceived(String result) {
+            // If sign-in is in progress, wait for Adapty.identify() to succeed first.
             Adapty.setIntegrationIdentifier(
                 new AdaptyIntegrationIdentifier(new AdaptyIntegrationIdentifier.Key("singular_sdid"), result),
                 error -> {
                     if (error != null) {
                         // handle the error
-                        return;
                     }
-                    // Call Adapty.identify() here, if your app identifies users
                 }
             );
         }
@@ -318,9 +318,9 @@ Parametreler:
 
 ## Sorun Giderme \{#troubleshooting\}
 
-### `invalid api version: v1` hatasıyla başarısız olan olaylar \{#events-fail-with-invalid-api-version-v1\}
+### `invalid api version: v1` hatası veren olaylar \{#events-fail-with-invalid-api-version-v1\}
 
-Singular hesabınız 15 Temmuz 2026 veya sonrasında oluşturulmuşsa ve olayları yalnızca v2 Event API üzerinden kabul ediyorsa, Adapty bu olayı v1'e göndermiş olabilir; bunun nedeni kullanıcı profilinde SDID bulunmamasıdır. Sorunu çözmek için uygulamanızdan Adapty'e SDID'yi aktarın; ayrıntılar için [Uygulamanızı Singular'a bağlayın](#connect-your-app-to-singular) bölümüne bakın. `setIntegrationIdentifier()` çağrısı içermeyen bir uygulama sürümündeki kullanıcılar, uygulamalarını güncelleyene kadar olaylar başarısız olmaya devam eder.
+Singular hesabınız 15 Temmuz 2026 tarihinde veya sonrasında oluşturulduysa, olayları yalnızca v2 Event API üzerinden kabul eder. Adapty, olayı v1'e gönderdi; çünkü kullanıcının profilinde o sırada SDID bulunmuyordu. Bunu düzeltmek için [Uygulamanızı Singular'a bağlayın](#connect-your-app-to-singular) bölümünde açıklandığı gibi SDID'yi uygulamanızdan Adapty'ye iletin. Adapty Kontrol Paneli, kullanıcının profilinde SDID'yi göstermez. `setIntegrationIdentifier()` çağrısı içermeyen bir uygulama sürümündeki kullanıcılardan gelen olaylar, bu kullanıcılar uygulamalarını güncelleyene kadar başarısız olmaya devam eder.
 
 ### `access_level_updated` Event feed'de atlandı olarak görünüyor \{#access_level_updated-shows-as-skipped-in-the-event-feed\}
 

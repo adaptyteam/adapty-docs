@@ -7,37 +7,42 @@ metadataTitle: "优化流程与付费墙获取 | iOS SDK | Adapty 文档"
 在 iOS 上可靠地获取流程或付费墙需要做到三点：渲染速度快、返回面向目标受众的实验变体，以及在网络较慢时能优雅地降级。以下规则涵盖了实现这些目标所需的时机、缓存与备用方案。
 
 :::tip
-以下规则假设 `Adapty.activate()` 和 `Adapty.identify()` 已完成调用。详见 [iOS SDK 调用顺序](ios-sdk-call-order)。
+请等待 `Adapty.activate()` 执行完成。如果你的应用调用了 `Adapty.identify()`，也需要等待该调用成功完成。请参阅 [iOS SDK 调用顺序](ios-sdk-call-order)。
 :::
 
 ## 规则与注意事项 \{#rules-and-pitfalls\}
 
-| 建议做法 | 避免做法 | 原因 |
+| 应该这样做 | 不应该这样做 | 原因 |
 |---|---|---|
-| 获取即将展示的版位，或通过 [`preloadFlows`](#preload-placements)（SDK 4.1+）预热缓存。 | 在启动时自行并发调用多个 `getFlow`。 | 手动批量预取会阻塞主线程并导致黑屏。`preloadFlows` 专为此设计，会在整个批次中共享同一个超时预算。 |
-| 在归因有机会解析之后再调用 `getFlow`，例如在 `activate` 后 1–2 秒，或等 `didLoadLatestProfile` 触发后再调用。 | 在 `App.init()` 时调用 `getFlow`。 | 此时归因数据尚未到达，流程将按默认目标受众解析，悄无声息地绕过市场细分和 ASA 个性化。 |
-| 保留默认的 5 秒 `loadTimeout` 或设置其他合理值，并打包一个[备用文件](fallback-flows)，以覆盖每个版位。 | 给 `getFlow` 传入一个大到永远不会触发的 `loadTimeout`。 | 如果超时永远不触发，网络较差的用户将看到空白屏幕，直到网络恢复——或者直接关闭应用。 |
+| 获取即将展示的版位，或使用 [`preloadFlows`](#preload-placements) 预热缓存（SDK 4.1+）。 | 在启动时自行并发调用多个 `getFlow`。 | 手动实现的预取会阻塞主线程并导致黑屏。`preloadFlows` 专为此场景设计，整个批次共享一个超时预算。 |
+| 如果流程依赖归因数据，请在激活后发送提供商的最终结果。如果用户正在登录，请等待 `Adapty.identify()` 成功后再操作。 | 以为短暂延迟或 `didLoadLatestProfile` 回调就能确认归因已完成。 | 在 iOS SDK 4.9.0 及更高版本中，[`updateExternalAttribution` 调用](attribution-integration#manual-attribution)成功意味着 SDK 已将数据加入队列。SDK 会在后台将数据发送给 Adapty，并在网络出错时自动重试。如果在 Adapty 处理数据之前调用 `getFlow`，用户可能会看到针对其他目标受众的流程。 |
+| 保持默认的 5 秒 `loadTimeout`，或设置其他值，并为 **All users** 目标受众打包一个[备用文件](fallback-flows)。 | 给 `getFlow` 传入一个极大的 `loadTimeout` 值，使其永远不会触发。 | 如果超时永远不触发，网络较差的用户将看到空白屏幕，直到网络恢复——或者直接退出应用。 |
 
-当 `loadTimeout` 在 `getFlow` 中触发时，SDK 会返回已缓存的实验变体（若存在），否则在剩余时间内获取默认受众（**All Users**）的实验变体。该请求的定向功能将直接失效，而非延迟处理：市场细分和基于归因的目标受众不会作用于返回结果。
+在 iOS SDK 4.9.0 及更高版本中，如果请求 Adapty API 超时，`getFlow` 方法会在联系备用服务器之前先检查设备缓存。SDK 会从 `loadTimeout` 时间间隔中预留一部分时间用于备用服务器。
 
-请参阅[获取自定义付费墙和产品](fetch-paywalls-and-products)了解 `fetchPolicy` 和 `loadTimeout` 参数说明，以及[版位](placements)以选择合适的版位。
+- **此版位没有分配实验变体**：SDK 先在缓存中查找适合用户当前市场细分的流程，再查找 **All users** 对应的流程。若均未命中，SDK 将从备用服务器请求 **All users** 流程。
+- **已在[跨版位 A/B 测试](ab-test-types#crossplacement-ab-test-limitations)中分配了实验变体**：SDK 仅通过 ID 在缓存中查找该实验变体，必要时也会在备用服务器上查找。[备用文件不包含这些实验变体](fallback-flows#crossplacement-ab-tests)。
+
+有关 `fetchPolicy` 和 `loadTimeout` 参数的说明，请参阅[获取自定义付费墙和产品](fetch-paywalls-and-products)；有关如何选择合适的版位，请参阅[版位](placements)。
 
 ## 预加载版位 \{#preload-placements\}
 
 :::info
-`preloadFlows` 和 `preloadFlowsForDefaultAudience` 从 SDK 版本 4.1 起可用。
+`preloadFlows` 和 `preloadFlowsForDefaultAudience` 方法需要 iOS SDK 4.1.0 或更高版本。
 :::
 
-`preloadFlows` 会提前缓存流程 JSON——每个版位发起一次请求。之后按常规方式使用即可：`getFlow` 获取流程，`getFlowConfiguration` 获取其视图配置。
+预加载需要网络连接。SDK 可以在不更新 App 的情况下刷新缓存的流程 JSON。若希望 **All users** 流程在首次启动时离线可用，请[下载备用文件](fallback-flows#download-the-fallback-file)并将其打包到 App 中。如需更新该文件，须发布新版本的 App。
 
-`fetchPolicy` 决定后续 `getFlow` 优先从哪一层读取数据，而不是决定是否能访问缓存：
+`preloadFlows` 方法会提前缓存流程 JSON。SDK 会为每个版位发送一个请求。如果 Adapty 拒绝了过期的市场细分 ID，iOS SDK 4.9.0 及更高版本将只重试受影响的版位。预加载完成后，调用 `getFlow` 来获取流程。对于使用 Flow & Paywall Builder 布局的流程，调用 `getFlowConfiguration` 来加载布局。
 
-- `.returnCacheDataElseLoad` 优先读取预加载的缓存副本，仅在缓存为空时才发起网络请求。`.returnCacheDataIfNotExpiredElseLoad(maxAge:)` 的逻辑相同，但额外要求缓存副本的存活时间不超过 `maxAge`。
-- 默认策略 `.reloadRevalidatingCacheData` 优先走网络，仅在请求失败或超时时才回退到预加载的缓存副本。
+`fetchPolicy` 参数设置 `getFlow` 读取设备缓存和访问服务器的顺序。
 
-两种策略都能从预加载中受益，但方式不同：缓存优先策略会直接省去网络请求，而默认策略则保留网络请求，同时将缓存作为兜底备份。
+- `.returnCacheDataElseLoad` 优先读取预加载副本，若无匹配缓存则向服务器请求流程。`.returnCacheDataIfNotExpiredElseLoad(maxAge:)` 在无匹配副本或副本已超过 `maxAge` 秒时向服务器请求流程。
+- 默认值 `.reloadRevalidatingCacheData` 通常先向服务器请求流程。若请求失败或超时，SDK 可返回匹配的预加载副本。
 
-当你知道本次会话需要哪些版位、但暂时不想展示时，可以使用此方法——例如，在 `activate` 和 `identify` 完成后，提前预加载用户还未点击的按钮背后的流程。
+在 iOS SDK 4.9.0 及更高版本中，如果用户的市场细分在预加载后发生变化，`getFlow` 会跳过前一个市场细分的版位数据。如果缓存中没有新市场细分的副本，即使采用缓存优先策略，SDK 也可能向服务器请求流程。对于在 Adapty 看板中标记为 **Test user** 的用户画像，SDK 在任何策略下都会优先联系服务器。对于参与[跨版位 A/B 测试](ab-test-types#crossplacement-ab-test-limitations)的其他用户，SDK 在任何策略下都可以从缓存中返回已分配的实验变体，即使超过 `maxAge` 也不例外。
+
+要预加载流程，请在知道本次会话需要哪些版位时调用 `preloadFlows` 方法。例如，在激活和登录调用完成后，可以预加载用户尚未点击的按钮背后的流程。
 
 <Tabs groupId="current-os" queryString>
 <TabItem value="swift" label="Swift" default>
@@ -81,10 +86,9 @@ Adapty.getFlow(placementId: "main_paywall", fetchPolicy: .returnCacheDataElseLoa
 
 **需要了解的行为：**
 
-- 该方法仅在尝试所有版位后才会抛出异常，错误信息会汇总各版位的失败情况。某个版位失败不会影响其他版位的处理。
-- 如果某个版位超时或遇到网络错误，SDK 会回退到该版位的默认目标受众变体。其他类型的失败则直接上报原始错误。
-- 如果超时在面向特定目标受众的请求完成前触发，SDK 仍会在剩余时间内尝试获取默认目标受众的变体。
-- 预加载仅用于预热缓存，不返回任何内容——你仍需调用 `getFlow` 来展示它。
+- 如果某个版位加载失败，SDK 会继续处理其他版位。切换用户画像会中断整个调用。
+- SDK 会为第二次请求预留部分 `loadTimeout` 时间。如果第一次请求超时或返回 HTTP 500 等服务器错误，SDK 会尝试预加载默认目标受众的实验变体。
+- 预加载仅用于预热缓存，不返回内容——你仍需调用 `getFlow` 来展示内容。
 
 ### 预加载的覆盖范围 \{#what-a-preload-covers\}
 
@@ -99,37 +103,41 @@ Adapty.getFlow(placementId: "main_paywall", fetchPolicy: .returnCacheDataElseLoa
 
 `getFlowConfiguration` 按以下顺序在三处位置查找布局：
 
-1. SDK 的磁盘缓存，在应用重启后仍然有效。
-2. 适用于 SDK 4.4 及更高版本的[备用付费墙文件](ios-use-fallback-paywalls)，前提是该文件是在你最近一次发布流程后下载的。
-3. 通过网络从 Adapty 获取。即使已预加载，也需要一次网络往返。SDK 会在应用首次展示每个已发布版本的流程时发起此请求，在 SDK 4.6 及更高版本中，当用户[切换到其他语言环境](localizations-and-locale-codes#pass-the-users-languages-to-the-sdk)时也会再次请求。之后，SDK 会将布局保存到磁盘缓存。
+1. SDK 的磁盘缓存，应用重启后仍然有效。
+2. 您的[备用文件](ios-use-fallback-paywalls)（如果其中包含匹配的布局）。从 iOS SDK 4.1.0 起，SDK 可以从该文件中读取布局。在发布流程后，请[下载适用于您 SDK 版本的文件](fallback-flows#download-the-fallback-file)。
+3. 通过网络请求 Adapty。即使已预加载，这仍需要一次网络往返。SDK 在以下情况下会发起此请求：首次展示流程的每个已发布版本时，以及在 SDK 4.6 及更高版本中，当用户[切换到其他语言环境](localizations-and-locale-codes#pass-the-users-languages-to-the-sdk)后。之后，SDK 会将布局保存到磁盘缓存。
 
 一旦 SDK 获取到布局，就会在后台独立缓存图片，不会阻塞屏幕，也不会通过回调、代理方法或错误来报告缓存完成的时机。
 
 当 `getFlowConfiguration` 的 `loadTimeout` 超时触发时，SDK 不会回退到备用方案，而是重新向 Adapty API 请求布局。`loadTimeout` 不会限制这次二次请求的时间。
 
-### 查找失败的版位 \{#find-out-which-placement-failed\}
+### 找出哪个版位失败了 \{#find-out-which-placement-failed\}
 
-抛出的错误是一个覆盖整个批次的 `AdaptyError`，错误码为 `networkFailed`（2005）。如需查看各版位的具体失败信息，请读取其 `preloadErrors` 属性——这是一个以版位 ID 为键的字典：
+如果某些版位单独失败，SDK 会抛出错误码为 `networkFailed`（2005）的 `AdaptyError`。其 `preloadErrors` 属性会按版位 ID 列出每个失败详情。如果 `preloadErrors` 为 `nil`，则针对整个调用处理该错误。
 
 ```swift showLineNumbers
 do {
     try await Adapty.preloadFlows(placementIds: ["onboarding", "main_paywall"])
 } catch {
-    for (placementId, placementError) in error.preloadErrors ?? [:] {
-        // log or retry the individual placement
+    if let failures = error.preloadErrors {
+        for (placementId, placementError) in failures {
+            print(placementId, placementError)
+        }
+    } else {
+        print(error)
     }
 }
 ```
 
-`preloadErrors` 对于任何非预加载调用产生的错误均为 `nil`，因此将 `nil` 值视为"非预加载失败"而非"无失败"。
-
 ### 跳过目标受众细分 \{#skip-audience-segmentation\}
 
-若要在完全不等待目标受众细分的情况下预热缓存，请使用默认受众实验变体：
+若要在不进行目标受众定向的情况下为**所有用户**预加载流程，请调用 `preloadFlowsForDefaultAudience` 方法。SDK 会将流程 JSON 从 Adapty 下载到设备缓存中。你与应用一起打包的[备用文件](fallback-flows)保持不变。如果用户在跨版位 A/B 测试中已为该版位分配了实验变体，SDK 将按 ID 请求该实验变体。
 
 ```swift showLineNumbers
 try await Adapty.preloadFlowsForDefaultAudience(placementIds: ["main_paywall"])
 ```
+
+在 iOS SDK 4.9.0 及更高版本中，SDK 会单独缓存 **All users** 实验变体。若要优先检查该缓存，请使用 `.returnCacheDataElseLoad` 调用 `getFlowForDefaultAudience`。`getFlow` 仍可从服务器请求针对性流程。
 
 ## 从应用包中加载首屏媒体资源 \{#show-first-screen-media-from-the-app-bundle\}
 
@@ -197,9 +205,9 @@ let flowConfig = try await AdaptyUI.getFlowConfiguration(
 
 对于网络连接质量持续较差的市场（农村地区、交通沿线、受路由影响的地区）：
 
-- 在每次请求（除第一次外）时设置 `fetchPolicy: .returnCacheDataElseLoad`。
-- 在应用中内置一个[备用文件](fallback-flows)，该文件覆盖所有版位。
-- 在速度与精准定向之间合理权衡 `loadTimeout`。超时时间越短，用户越快看到备用内容，但备用内容仅面向 **All Users** 目标受众，不考虑市场细分。超时时间越长，定向流程就有更多时间加载。
-- [保持流程轻量化](flow-size)，使布局下载更快。
-- 升级至 SDK 4.6 或更高版本。该版本仅下载默认语言区域以及第一个匹配 [`preferredLocales`](localizations-and-locale-codes#pass-the-users-languages-to-the-sdk) 的语言区域的布局。
-- 不要将流程展示与 `getProfile()` 挂钩。独立调用 `getFlow`，避免因用户画像加载缓慢而阻塞 UI。
+- 在除第一次之外的所有请求中设置 `fetchPolicy: .returnCacheDataElseLoad`。
+- 在应用中内置一个[备用文件](fallback-flows)。该文件包含每个版位的 **All users** 流程，并[排除跨版位 A/B 测试](fallback-flows#crossplacement-ab-tests)。
+- 在速度和精准定向之间合理权衡 `loadTimeout`。超时时间越短，用户越早看到备用内容。**All users** 备用内容会忽略市场细分。处于跨版位 A/B 测试中的用户仍需获取其对应的实验变体。超时时间越长，定向流程就有更多时间完成加载。
+- [保持流程轻量](flow-size)，让布局下载更快。
+- 升级到 SDK 4.6 或更高版本。该版本仅下载默认语言和 [`preferredLocales`](localizations-and-locale-codes#pass-the-users-languages-to-the-sdk) 中第一个匹配语言的布局。
+- 不要将流程展示与 `getProfile()` 绑定。独立调用 `getFlow`，避免因用户画像加载缓慢而阻塞 UI。

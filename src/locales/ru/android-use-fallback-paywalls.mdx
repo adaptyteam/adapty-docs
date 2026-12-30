@@ -14,6 +14,7 @@ metadataTitle: "Использование резервных флоу на Andr
 
 1. Переместите файл конфигурации резервного пейвола в директорию `assets` или `res/raw` вашего Android-проекта.
 2. Вызовите метод `.setFallback` **до** того, как будете получать нужный флоу, пейвол или онбординг.
+
 <Tabs groupId="current-os" queryString>
 <TabItem value="kotlin" label="Kotlin" default>
 ```kotlin showLineNumbers
@@ -50,6 +51,33 @@ Adapty.setFallback(location, callback);
 ```
 </TabItem>
 </Tabs>
+
 | Параметр     | Описание                                                     |
 | :----------- | :----------------------------------------------------------- |
 | **location** | Объект [FileLocation](https://android.adapty.io/adapty/com.adapty.utils/-file-location/-companion/) для файла резервной конфигурации |
+
+## Как SDK выбирает резервный вариант \{#how-the-sdk-selects-a-fallback\}
+
+В Android SDK 4.9.0 и выше методы `getFlow` и `getOnboarding` ищут резервный вариант, если запрос к Adapty API превышает время ожидания или завершается с сетевой или серверной ошибкой. SDK возвращает первое совпадение в следующем порядке, с [одним исключением для Crossplacement A/B-тестов](#crossplacement-ab-tests).
+
+1. Кешированный вариант для текущего сегмента пользователя, даже если его право на участие в кросс-плейсментном A/B-тесте изменилось.
+2. Кешированный вариант для **All users**.
+3. Вариант **All users** с резервного сервера.
+4. Вариант **All users** из резервного файла, встроенного в приложение.
+5. Вариант, который SDK закешировал для предыдущего сегмента того же профиля.
+
+### Crossplacement A/B-тесты \{#crossplacement-ab-tests\}
+
+В [Crossplacement A/B-тесте](ab-test-types#crossplacement-ab-test-limitations) передайте ID плейсмента в `getFlow` как обычно. Как только SDK запрашивает назначенный пользователю вариант для этого плейсмента, он может вернуть только этот вариант.
+
+Если запрос истечёт по таймауту или завершится с сетевой или серверной ошибкой, SDK ищет ID назначенного варианта в кэше, затем на резервном сервере, затем в бандл-файле. [Резервные файлы не включают Crossplacement A/B-тесты](fallback-flows#limitations), поэтому файл не может предоставить назначенный вариант.
+
+После того как `getFlow` успешно отработал для первого плейсмента в тесте, вызовите [метод `preloadFlows`](android-optimize-paywall-fetching#preload-placements) для следующих плейсментов, пока устройство онлайн. Метод `preloadFlowsForDefaultAudience` запрашивает только флоу **All users**.
+
+Чтобы избежать пустого экрана, не скрывайте текущий экран до тех пор, пока `getFlow` не завершится успешно. Для флоу из Flow & Paywall Builder дождитесь, пока метод `getFlowConfiguration` загрузит макет, и только после этого переключайте экраны.
+
+Если `getFlow` возвращает `AdaptyResult.Error`, прочитайте код ошибки в `result.error.adaptyErrorCode` и сообщение в `result.error.message`.
+
+- **Ошибка соединения**: при восстановлении подключения повторите `getFlow` с тем же ID плейсмента.
+- **Таймаут**: если код ошибки — `REQUEST_FAILED` и в сообщении указано `Request timed out`, увеличьте значение `loadTimeout` и повторите `getFlow` для того же плейсмента.
+- **Отсутствующий вариант**: если сообщение об ошибке `BAD_REQUEST` содержит `VARIATION_DOES_NOT_EXIST_ERROR`, сверьте ID плейсмента в приложении с ID в дашборде Adapty. Убедитесь, что плейсмент входит в тест. Если ошибка повторяется, [включите подробное логирование](sdk-installation-android#logging) и [отправьте логи в службу поддержки](android-sdk-error-handling#other-issues).

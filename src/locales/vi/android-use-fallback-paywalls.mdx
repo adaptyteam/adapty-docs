@@ -14,6 +14,7 @@ Paywall dự phòng được hỗ trợ từ Android SDK v2.11 trở lên.
 
 1. Di chuyển file cấu hình dự phòng vào thư mục `assets` hoặc `res/raw` của dự án Android.
 2. Gọi phương thức `.setFallback` **trước khi** bạn fetch flow, paywall hoặc onboarding mục tiêu.
+
 <Tabs groupId="current-os" queryString>
 <TabItem value="kotlin" label="Kotlin" default>
 ```kotlin showLineNumbers
@@ -50,6 +51,33 @@ Adapty.setFallback(location, callback);
 ```
 </TabItem>
 </Tabs>
+
 | Tham số | Mô tả |
 | :----------- | :----------------------------------------------------------- |
 | **location** | Đối tượng [FileLocation](https://android.adapty.io/adapty/com.adapty.utils/-file-location/-companion/) cho file cấu hình paywall dự phòng |
+
+## SDK chọn paywall dự phòng như thế nào \{#how-the-sdk-selects-a-fallback\}
+
+Từ Android SDK 4.9.0 trở lên, các phương thức `getFlow` và `getOnboarding` sẽ tìm kiếm paywall dự phòng khi yêu cầu gửi đến Adapty API bị hết thời gian chờ hoặc gặp lỗi mạng/máy chủ. SDK trả về kết quả khớp đầu tiên theo thứ tự dưới đây, ngoại trừ [một trường hợp đặc biệt với A/B test Crossplacement](#crossplacement-ab-tests).
+
+1. Một biến thể đã lưu cache cho phân khúc hiện tại của người dùng, ngay cả khi điều kiện tham gia A/B test Crossplacement của người dùng đã thay đổi.
+2. Một biến thể đã lưu cache cho **All users**.
+3. Biến thể **All users** từ fallback server.
+4. Biến thể **All users** từ fallback file bạn đã đóng gói trong ứng dụng.
+5. Một biến thể mà SDK đã lưu cache cho phân khúc trước đó của cùng hồ sơ người dùng.
+
+### A/B test Crossplacement \{#crossplacement-ab-tests\}
+
+Trong [A/B test Crossplacement](ab-test-types#crossplacement-ab-test-limitations), truyền placement ID vào `getFlow` như bình thường. Khi SDK gửi yêu cầu để lấy biến thể được phân công cho người dùng tại placement đó, nó chỉ có thể trả về đúng biến thể đó.
+
+Nếu yêu cầu hết thời gian chờ hoặc thất bại do lỗi mạng hoặc lỗi máy chủ, SDK sẽ tìm ID biến thể được phân công trong cache, sau đó trên fallback server, rồi trong file đã được đóng gói sẵn. [Các file dự phòng không bao gồm A/B test Crossplacement](fallback-flows#limitations), nên file này không thể cung cấp biến thể được phân công.
+
+Sau khi `getFlow` thành công cho placement đầu tiên trong test, hãy gọi [phương thức `preloadFlows`](android-optimize-paywall-fetching#preload-placements) cho các placement tiếp theo trong test trong khi thiết bị đang online. Phương thức `preloadFlowsForDefaultAudience` chỉ yêu cầu flow dành cho đối tượng **All users**.
+
+Để tránh màn hình trắng, hãy giữ màn hình hiện tại cho đến khi `getFlow` thành công. Với flow được tạo từ Flow & Paywall Builder, hãy chờ phương thức `getFlowConfiguration` tải xong layout trước khi chuyển màn hình.
+
+Nếu `getFlow` trả về `AdaptyResult.Error`, hãy đọc mã lỗi trong `result.error.adaptyErrorCode` và thông báo lỗi trong `result.error.message`.
+
+- **Lỗi kết nối**: Khi thiết bị kết nối lại, hãy thử lại `getFlow` với cùng placement ID.
+- **Timeout**: Nếu mã lỗi là `REQUEST_FAILED` và thông báo lỗi có nội dung `Request timed out`, hãy tăng giá trị `loadTimeout` và thử lại `getFlow` cho cùng placement đó.
+- **Thiếu biến thể**: Nếu thông báo lỗi `BAD_REQUEST` chứa `VARIATION_DOES_NOT_EXIST_ERROR`, hãy so sánh placement ID trong ứng dụng với ID trong Adapty Dashboard. Xác minh rằng placement đó thuộc về A/B test. Nếu lỗi vẫn tiếp diễn, hãy [bật verbose logging](sdk-installation-android#logging) và [gửi log cho bộ phận hỗ trợ](android-sdk-error-handling#other-issues).

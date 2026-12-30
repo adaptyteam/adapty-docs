@@ -1,11 +1,10 @@
 ---
 title: "AppsFlyer"
-description: "Envía eventos de suscripción de Adapty a AppsFlyer y recibe datos de atribución de AppsFlyer en Adapty."
+description: "Envía eventos de suscripción de Adapty a AppsFlyer y pasa datos de atribución de AppsFlyer a Adapty."
 metadataTitle: "AppsFlyer | Documentación de Adapty"
 ---
 
 import AccessLevelUpdatedEventFeed from '@site/src/locales/es/reusable/AccessLevelUpdatedEventFeed.mdx';
-import SdkIntegrationNote from '@site/src/locales/es/reusable/SdkIntegrationNote.mdx';
 import SandboxExclusion from '@site/src/locales/es/reusable/SandboxExclusion.mdx';
 
 Adapty intercambia datos con [AppsFlyer](https://www.appsflyer.com/) en ambas direcciones. AppsFlyer le indica a Adapty qué campaña trajo a cada usuario. Adapty le indica a AppsFlyer cuánto pagó ese usuario — compras, renovaciones, pruebas y reembolsos, con los ingresos y los detalles del producto incluidos.
@@ -27,17 +26,17 @@ Adapty recibe datos de atribución de AppsFlyer y le envía eventos de suscripci
 
 1. Cuando el usuario instala tu app, el SDK de AppsFlyer le asigna un ID único.
 2. Tu app pasa ese ID a Adapty, que lo almacena en el perfil del usuario como `appsflyer_id`.
-3. Tu app también pasa los datos de atribución de AppsFlyer a Adapty, que los guarda en el mismo perfil.
-4. Más tarde, cuando el usuario desencadena un evento de suscripción —por ejemplo, inicia una prueba o compra un producto—, los servidores de Adapty envían el evento a la API S2S de AppsFlyer con el mismo `appsflyer_id`.
-5. AppsFlyer relaciona el ID con la instalación que ya había atribuido, de modo que la compra hereda la campaña y la fuente de medios de esa instalación.
+3. Tu app pasa los datos de atribución de AppsFlyer a Adapty. Adapty [selecciona una fuente de atribución](attribution-integration#select-a-single-attribution-source) para el perfil.
+4. Cuando Adapty reenvía un evento de suscripción a la API S2S de AppsFlyer, el perfil del usuario debe tener un `appsflyer_id`. Sin el ID, Adapty omite el evento.
+5. AppsFlyer relaciona el ID con la instalación que ya atribuyó, de modo que la compra hereda la campaña y la fuente de medios de esa instalación.
 
 ## Instrucciones de configuración \{#setup-instructions\}
 
 Antes de comenzar:
 
-- **Confirma que tu plan de AppsFlyer admite eventos S2S in-app.** El paquete de nivel básico **Zero** de AppsFlyer no lo permite: su API rechaza todos los eventos que Adapty envía con `403 Forbidden`.
-- **Incluye el SDK de AppsFlyer en tu app.** El ID de AppsFlyer del que depende la integración solo existe una vez que ese SDK se inicializa. Una integración solo del lado del servidor no generará el ID.
-- **Desactiva todas las demás integraciones de atribución.** Adapty acepta una sola fuente de atribución por perfil y no puede sobrescribir un valor existente. En iOS, la [atribución de Apple Ads](apple-search-ads) no orgánica siempre tiene prioridad; consulta [Seleccionar una única fuente de atribución](attribution-integration#select-a-single-attribution-source).
+- **Confirma que tu plan de AppsFlyer admite eventos in-app S2S.** El paquete de nivel básico **Zero** de AppsFlyer no lo admite: su API rechaza todos los eventos que Adapty envía con `403 Forbidden`.
+- **Incluye el SDK de AppsFlyer en tu app.** El ID de AppsFlyer del que depende la integración solo existe después de que ese SDK se inicialice. Una integración solo del lado del servidor no generará el ID.
+- **Envía la atribución de instalación únicamente desde AppsFlyer.** Adapty solo puede reemplazar la atribución de un perfil durante los primeros 15 minutos tras su creación. En iOS, la [atribución de Apple Ads](apple-search-ads) puede tener prioridad. Consulta [Selecciona una única fuente de atribución](attribution-integration#select-a-single-attribution-source).
 
 ### Crear un token S2S en AppsFlyer \{#create-an-s2s-token-in-appsflyer\}
 
@@ -111,10 +110,9 @@ Las compras realizadas durante la revisión de App Store y en TestFlight son tra
 ### Configura el código de tu app \{#configure-your-app-code\}
 
 1. Registra un callback de conversión con el SDK de AppsFlyer. En iOS, implementa el protocolo `AppsFlyerLibDelegate`; en Android, la interfaz `AppsFlyerConversionListener`; en Unity, la interfaz `IAppsFlyerConversionData`. En React Native y Flutter, pasa un handler al método `onInstallConversionData` en su lugar.
-2. Espera a que AppsFlyer invoque ese callback. AppsFlyer atribuye cada instalación en sus propios servidores, por lo que el resultado llega a tu app de forma asíncrona y no en el momento del inicio. El SDK vuelve a invocar el callback en cada sesión posterior.
-3. Dentro del callback, lee el ID de AppsFlyer del usuario con `getAppsFlyerUID` y pásalo a Adapty con `setIntegrationIdentifier()`. Los eventos de Adapty solo llegan al usuario correcto en AppsFlyer si se incluye este valor.
-4. Dentro del mismo callback, pasa los datos de atribución de AppsFlyer a Adapty con `updateExternalAttribution()`. Esto le indica a Adapty qué campaña generó la instalación. El método se llamaba `updateAttribution()` antes de la versión 4.1 del SDK.
-5. Usa `await` con `Adapty.identify()` en lugar de ejecutarlo en paralelo con los pasos 3 y 4. Adapty crea un perfil anónimo al activarse y luego cambia al perfil identificado cuando `identify()` se resuelve. Un `appsflyer_id` establecido durante ese cambio no siempre se conserva.
+2. Espera a que AppsFlyer invoque ese callback. AppsFlyer atribuye cada instalación en sus propios servidores, por lo que el resultado llega a tu app de forma asíncrona en lugar de hacerlo al arrancar. El SDK invoca el callback de nuevo en cada sesión nueva. Antes de enviar el ID o la atribución, espera a que `Adapty.activate()` termine. Si `Adapty.identify()` está en curso, espera también a que finalice correctamente.
+3. Dentro del callback, lee el AppsFlyer ID del usuario desde el SDK de AppsFlyer. En Unity, llama a `getAppsFlyerId`. En iOS, Android, React Native y Flutter, llama a `getAppsFlyerUID`. Pasa el ID a Adapty con `setIntegrationIdentifier()`. Adapty necesita este ID para enviar eventos al usuario correcto de AppsFlyer.
+4. Dentro del mismo callback, pasa los datos de atribución de AppsFlyer a Adapty con `updateExternalAttribution()`. Los datos de atribución identifican la campaña que generó la instalación. El método se llamaba `updateAttribution()` antes del SDK de Adapty 4.1.
 
 Para la secuencia completa, consulta el orden de llamadas en los SDKs de [iOS](ios-sdk-call-order), [Android](android-sdk-call-order), [React Native](react-native-sdk-call-order), [Flutter](flutter-sdk-call-order), [Unity](unity-sdk-call-order), [Capacitor](capacitor-sdk-call-order) y [Kotlin Multiplatform](kmp-sdk-call-order).
 
@@ -252,7 +250,7 @@ Los eventos de Adapty nunca aparecen en el registro de depuración del SDK de Ap
 
 ## Estructura de eventos de AppsFlyer \{#appsflyer-event-structure\}
 
-Adapty envía una solicitud POST por evento a `https://api3.appsflyer.com/inappevent/{app_id}`, con el token S2S en el encabezado `authentication`. La API 2 usa `https://api2.appsflyer.com/inappevent/{app_id}`.
+Adapty envía una solicitud POST por evento a `https://api3.appsflyer.com/inappevent/{app_id}`, con el token S2S en el encabezado `authentication`. Para la API 2, Adapty envía la solicitud a `https://api2.appsflyer.com/inappevent/{app_id}` con la Dev key en el encabezado `authentication`.
 
 ```json showLineNumbers
 {
@@ -335,21 +333,23 @@ El resto de eventos de Adapty conservan su propio nombre, por ejemplo `subscript
 
 Abre primero el [**Event feed**](event-feed). Una entrega fallida muestra el error que devolvió AppsFlyer. Estas causas explican la mayoría:
 
-- **El perfil no tiene `appsflyer_id`.** Confirma que tu app llama a `getAppsFlyerUID` y pasa el resultado a `setIntegrationIdentifier` en cada plataforma en la que publicas — consulta [Configura el código de tu app](#configure-your-app-code).
-- **Falta el ID de app para esa plataforma.** AppsFlyer identifica cada app por su ID, así que Adapty no envía nada si no lo tiene. Los eventos de iOS necesitan el **iOS app ID** en la página de integración; los eventos de Android necesitan el nombre de paquete en **App settings** > **Google Play** — consulta [Configura Adapty](#configure-adapty).
-- **El iOS App ID incluye el prefijo `id`.** AppsFlyer rechaza los eventos de iOS cuando el ID lleva ese prefijo. En **iOS app ID**, introduce solo los dígitos — consulta [Enter the Bundle ID and Apple App ID](app-store-connection-configuration#enter-the-bundle-id-and-apple-app-id).
+- **El perfil no tiene `appsflyer_id`.** A partir de Adapty SDK 4.9.0, el SDK envía el ID a Adapty en segundo plano y reintenta automáticamente en caso de errores de red. Para probar la entrega, mantén la app abierta en tu dispositivo de prueba mientras esté en línea. Luego actualiza el [perfil del usuario de prueba](profiles-crm) en el Adapty Dashboard. Si el ID falta o difiere del valor del SDK de AppsFlyer, verifica [qué ID pasa tu app](#configure-your-app-code) para ese perfil.
+
+  Adapty no reenvía automáticamente los eventos que omitió porque el perfil no tenía el ID. Una vez que los IDs coincidan, [realiza una compra de prueba nueva en sandbox](#verify-the-integration).
+- **Falta el ID de la app para esa plataforma.** AppsFlyer identifica cada app por su ID, así que Adapty no envía nada si no tiene uno. Los eventos de iOS necesitan el **iOS app ID** en la página de integración; los eventos de Android necesitan el nombre de paquete en **App settings** > **Google Play** — consulta [Configura Adapty](#configure-adapty).
+- **El iOS App ID incluye el prefijo `id`.** AppsFlyer rechaza los eventos de iOS enviados con un ID que lleva ese prefijo. En **iOS app ID**, introduce solo los dígitos — consulta [Introduce el Bundle ID y el Apple App ID](app-store-connection-configuration#enter-the-bundle-id-and-apple-app-id).
 - **La compra es una transacción sandbox y la clave Sandbox está vacía.** Consulta [Mantén los datos de sandbox fuera de producción](#keep-sandbox-data-out-of-production).
 - **El evento está desactivado** en la tarjeta **Events**.
 
-Una entrega correcta no garantiza que AppsFlyer conserve el evento. AppsFlyer devuelve `200 OK` para cualquier solicitud bien formada y luego descarta los eventos cuyo `appsflyer_id` no coincide con ninguna instalación real.
+Una entrega exitosa no garantiza que AppsFlyer conserve el evento. AppsFlyer devuelve `200 OK` para cualquier solicitud bien formada y luego descarta los eventos cuyo `appsflyer_id` no coincide con ninguna instalación real.
 
 #### Las compras aparecen como orgánicas \{#purchases-show-up-as-organic\}
 
-Cada `appsflyer_id` identifica una instalación, y todos los eventos que llevan ese ID heredan la atribución de esa instalación: la campaña que la generó, o ninguna si la instalación fue orgánica. AppsFlyer necesita entre 20 y 30 segundos o más para atribuir una nueva instalación. Un evento que llega antes de ese tiempo no tiene atribución que heredar, por lo que AppsFlyer lo marca como orgánico no atribuido.
+Cada `appsflyer_id` identifica una instalación. AppsFlyer atribuye las compras con ese ID a la campaña que generó la instalación. Si la instalación fue orgánica, las compras también aparecen como orgánicas.
 
-Espera que las primeras compras tras el lanzamiento aparezcan como orgánicas — pruebas que comienzan segundos después de abrir la app. Para evitarlo, retrasa el paywall el tiempo suficiente para que AppsFlyer termine de procesar la instalación.
+Adapty espera cinco minutos antes de reenviar un evento a AppsFlyer. Si AppsFlyer no ha terminado de procesar la instalación cuando llega el evento, la compra puede aparecer como orgánica.
 
-Si todos los eventos aparecen como orgánicos, no solo las primeras compras tras el lanzamiento, el problema es de atribución y no de tiempo: otra fuente reclamó el perfil primero. Consulta [Seleccionar una única fuente de atribución](attribution-integration#select-a-single-attribution-source).
+Si todas las compras aparecen como orgánicas en AppsFlyer, comprueba la instalación asociada a cada `appsflyer_id` en AppsFlyer. Si falta una campaña en Adapty, consulta [qué fuente de atribución seleccionó Adapty](attribution-integration#select-a-single-attribution-source).
 
 #### Los eventos antiguos llegan con la fecha de hoy \{#old-events-arrive-with-todays-date\}
 

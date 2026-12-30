@@ -50,13 +50,13 @@ Adapty 与 Branch 之间的集成以两种主要方式运作。
 
 <ZoomImage id="integrations-branch-events.webp" width="600px" alt="Branch 集成的事件卡片，包含事件组和 Adapty 发送的事件名称" />
 
-我们建议使用 Adapty 提供的默认事件名称，但您也可以根据需要修改事件名称。
+我们建议使用 Adapty 提供的默认事件名称，当然也可以根据需要自行修改。
 
-Adapty 将通过服务端对服务端集成向 Branch 发送订阅事件，让您能够在 Branch 看板中查看所有订阅事件，并将其与您的获客活动关联起来。
+Adapty 会将您选择的订阅事件直接发送至 Branch。在 Branch 看板中，您可以将这些事件与获客广告活动关联起来。
 
 ### 将您的应用连接到 Branch \{#connect-your-app-to-branch\}
 
-1. 调用 `.setIntegrationIdentifier()` SDK 方法来初始化连接。您可以将 Branch Identity ID 传递给 `customerUserId` 参数。
+**当用户登录时**，将您应用的用户 ID 传递给 Branch 的 `setIdentity()`。请确保传入的 ID 不包含任何个人信息。如果传递给 `setIdentity()` 的 ID 与 Adapty 用户画像中的[客户用户 ID](identifying-users) 不同，还需将 `setIdentity()` 的值传递给 `setIntegrationIdentifier()` 方法。当用户退出登录时，调用 Branch 的 `logout()` 清除身份信息。
 
   <SdkIntegrationNote />
 
@@ -64,8 +64,9 @@ Adapty 将通过服务端对服务端集成向 Branch 发送订阅事件，让�
   <TabItem value="swift" label="iOS (Swift)" default>
 
   ```swift showLineNumbers
+  Branch.getInstance().setIdentity("YOUR_USER_ID")
   do {
-      try await Adapty.setIntegrationIdentifier(.branchId(<BRANCH_IDENTITY_ID>))
+      try await Adapty.setIntegrationIdentifier(.branchId("YOUR_USER_ID"))
   } catch {
       // handle the error
   }
@@ -74,20 +75,13 @@ Adapty 将通过服务端对服务端集成向 Branch 发送订阅事件，让�
   <TabItem value="kotlin" label="Android (Kotlin)" default>
 
   ```kotlin showLineNumbers
-  // login and update attribution and identifier
-  Branch.getAutoInstance(this)
-      .setIdentity("YOUR_USER_ID") { referringParams, error ->
-          referringParams?.let { data ->
-              Adapty.updateExternalAttribution(data.toString(), AdaptyExternalAttributionProvider.BRANCH) { error ->
-                  if (error != null) {
-                      //handle the error
-                  }
-              }
-          }
+  val userId = "YOUR_USER_ID"
+  Branch.getInstance().setIdentity(userId)
+  Adapty.setIntegrationIdentifier(AdaptyIntegrationIdentifier.branchId(userId)) { error ->
+      if (error != null) {
+          // handle the error
       }
-
-  // logout
-  Branch.getAutoInstance(context).logout()
+  }
   ```
   </TabItem>
   <TabItem value="flutter" label="Flutter" default>
@@ -99,7 +93,7 @@ Adapty 将通过服务端对服务端集成向 Branch 发送订阅事件，让�
   try {
       await Adapty().setIntegrationIdentifier(
           key: "branch_id",
-          value: <BRANCH_IDENTITY_ID>,
+          value: "YOUR_USER_ID",
       );
   } on AdaptyError catch (adaptyError) {
       // handle the error
@@ -124,28 +118,37 @@ Adapty 将通过服务端对服务端集成向 Branch 发送订阅事件，让�
   </TabItem>
   </Tabs>
 
-2. 使用 `.updateExternalAttribution()` 方法（在 SDK 4.1 版本之前名为 `.updateAttribution()`）来保存归因数据。如果您在上一步中未指定 Branch 用户 ID，请在此处将其传入 `networkUserId` 参数。
+**当 Branch 启动会话时**，将其回调中的归因数据传递给 `updateExternalAttribution()` 方法（Adapty SDK 4.1 之前为 `updateAttribution()`）。如果 Branch 在 Adapty 激活完成之前就返回了数据，请保留该数据，等到激活成功后再发送。如果 `Adapty.identify()` 正在进行中，请等待其成功后再发送。对于匿名用户，无需等待登录即可直接发送归因数据。Adapty 对[替换已保存归因](attribution-integration#select-a-single-attribution-source)的时机有所限制。
 
   <Tabs groupId="current-os" queryString>
   <TabItem value="swift" label="iOS (Swift)" default>
 
   ```swift showLineNumbers
-  class YourBranchImplementation {
-      func initializeBranch() {
-          // Pass the attribution you receive from the initializing method of Branch iOS SDK to Adapty.
-          Branch.getInstance().initSession(launchOptions: launchOptions) { (data, error) in
-              if let data {
-                  Adapty.updateExternalAttribution(data, provider: .branch)
-              }
-          }
+  // In the app delegate, pass the launch options from didFinishLaunchingWithOptions to initSession.
+  Branch.getInstance().initSession(launchOptions: launchOptions) { data, error in
+      if let data {
+          Adapty.updateExternalAttribution(data, provider: .branch)
       }
   }
   ```
   </TabItem>
   <TabItem value="kotlin" label="Android (Kotlin)" default>
 
+  在您 Activity 的 `onStart()` 方法中，从 [Branch 会话](https://help.branch.io/developer-hub/android-basic-integration)回调中传递归因数据。
+
   ```kotlin showLineNumbers
-  //everything is in the above snippet for Android
+  Branch.sessionBuilder(this).withCallback { referringParams, error ->
+      if (error == null && referringParams != null) {
+          Adapty.updateExternalAttribution(
+              referringParams.toString(),
+              AdaptyExternalAttributionProvider.BRANCH
+          ) { adaptyError ->
+              if (adaptyError != null) {
+                  // handle the error
+              }
+          }
+      }
+  }.withData(intent.data).init()
   ```
   </TabItem>
   <TabItem value="flutter" label="Flutter (Dart)" default>
@@ -235,23 +238,23 @@ Adapty 会按照 [**Branch 集成页面**](https://app.adapty.io/integrations/br
 
 其中：
 
-| 参数                             | 类型     | 描述                                                                                                                    |
+| 参数                             | 类型   | 描述                                                                                                             |
 |:-------------------------------|:-------|:------------------------------------------------------------------------------------------------------------------------|
 | `branch_key`                   | String | 您的 Branch Key。                                                                                                        |
-| `name`                         | String | Branch 事件名称（从 Adapty 事件映射而来，例如 "PURCHASE"）。                                                             |
-| `user_data`                    | Object | 用户信息。                                                                                                               |
-| `user_data.os`                 | String | "Android" 或 "iOS"。                                                                                                    |
-| `user_data.developer_identity` | String | 用户的 Customer User ID。                                                                                                |
-| `user_data.country`            | String | 基于用户 IP 的国家代码。                                                                                                 |
-| `user_data.ip`                 | String | 用户的 IP 地址。                                                                                                         |
-| `user_data.idfa`               | String | **仅限 iOS**。广告标识符（ID for Advertisers）。                                                                         |
-| `user_data.idfv`               | String | **仅限 iOS**。供应商标识符（ID for Vendors）。                                                                           |
-| `user_data.aaid`               | String | **仅限 Android**。Google 广告 ID。                                                                                       |
-| `event_data`                   | Object | 标准事件数据指标（仅在 PURCHASE 及类似事件中存在）。                                                                     |
-| `event_data.transaction_id`    | String | 商店交易 ID。                                                                                                            |
-| `event_data.revenue`           | Float  | 收入金额。                                                                                                               |
-| `event_data.currency`          | String | 货币代码（例如 "USD"）。                                                                                                 |
-| `custom_data`                  | Object | 详细的事件属性（包含所有可用的[事件字段](webhook-event-types-and-fields#for-most-event-types)）。                        |
+| `name`                         | String | Branch 事件名称（从 Adapty 事件映射而来，例如 "PURCHASE"）。                                                     |
+| `user_data`                    | Object | 用户信息。                                                                                                       |
+| `user_data.os`                 | String | "Android" 或 "iOS"。                                                                                                     |
+| `user_data.developer_identity` | String | 您同时传递给 Branch 的 `setIdentity()` 和 Adapty 的 `setIntegrationIdentifier()` 的 ID。如果用户画像中没有 Branch ID，Adapty 会发送客户用户 ID；若该 ID 也不存在，则发送 Adapty 用户画像 ID。 |
+| `user_data.country`            | String | 基于用户 IP 的国家/地区代码。                                                                                        |
+| `user_data.ip`                 | String | 用户的 IP 地址。                                                                                                      |
+| `user_data.idfa`               | String | **仅限 iOS**。广告标识符。                                                                                       |
+| `user_data.idfv`               | String | **仅限 iOS**。供应商标识符。                                                                                           |
+| `user_data.aaid`               | String | **仅限 Android**。Google 广告 ID。                                                                                |
+| `event_data`                   | Object | 标准事件数据指标（仅在 PURCHASE 及类似事件中出现）。                                                  |
+| `event_data.transaction_id`    | String | 商店交易 ID。                                                                                                   |
+| `event_data.revenue`           | Float  | 收入金额。                                                                                                         |
+| `event_data.currency`          | String | 货币代码（例如 "USD"）。                                                                                            |
+| `custom_data`                  | Object | 详细事件属性（包含所有可用的[事件字段](webhook-event-types-and-fields#for-most-event-types)）。 |
 
 ## 故障排查 \{#troubleshooting\}
 

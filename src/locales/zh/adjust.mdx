@@ -91,32 +91,36 @@ Adjust 的工作方式与其他平台略有不同。你需要在 Adjust 看板�
 
 1. 复制事件 token 并粘贴到 Adapty 中。在凭据下方，有三组事件可从 Adapty 发送到 Adjust。点击[此处](events)查看 Adapty 提供的完整事件列表。
 
-<ZoomImage id="integrations-adjust-events.webp" width="600px" alt="Adjust 集成的事件卡片，包含事件组及 Adapty 发送的事件名称" />
+<ZoomImage id="integrations-adjust-events.webp" width="600px" alt="Adjust 集成的事件卡片，包含事件分组和 Adapty 发送的事件名称" />
 
 1. 点击 **Save**。
 
-Adapty 将通过服务器到服务器集成向 Adjust 发送订阅事件，让您可以在 Adjust 看板中查看所有订阅事件，并将其与您的获客活动关联起来。
+Adapty 通过服务端对服务端的方式将订阅事件发送到 Adjust。要按广告活动查看订阅事件，请在 Adjust 看板中打开事件数据图表。
 
-Adapty 会在用户未授予 ATT 权限的情况下也向 Adjust 发送这些事件。Adjust 通过 `adid` 等设备标识符将每个事件与用户设备进行匹配。Adapty 发送的是事件数据，而非安装数据，因此请在 Adjust 的事件数据图表中查看，而不是在安装报告中查找。
+即使用户未授予 ATT 权限，Adapty 也会将这些事件发送到 Adjust。Adjust 通过设备标识符（例如 `adid`）将每个事件与用户设备进行匹配。Adapty 发送的是事件而非安装记录，因此请在 Adjust 的事件数据图表中查找，而非在安装报告中查找。
 
-每个 Adapty 事件在每个平台上对应一个事件 token。一个 Adapty 事件无法映射到多个 Adjust 事件。
+每个 Adapty 事件每个平台消耗一个事件令牌。你无法将一个 Adapty 事件映射到多个 Adjust 事件。
 
 :::important
-请注意以下几点：
+请注意以下事项：
 
-- Adjust 不支持超过 58 天的事件。因此，如果某个事件已超过 58 天，Adapty 仍会将其发送至 Adjust，但事件时间会被替换为当前时间戳。
-- Adjust 不支持 IPv6。如果你在 **App settings** 中关闭了 **Collect users' IP addresses**，或在 SDK 初始化时禁用了 IP 收集，则可能仅发送后端 IPv6，导致追踪失败——请保持 SDK 的 IP 收集功能开启，以确保使用 IPv4。
+- Adjust 不支持超过 58 天的事件。因此，如果某个事件的时间超过 58 天，Adapty 会将其发送至 Adjust，但事件的时间戳将被替换为当前时间戳。
+- Adapty 仅向 Adjust 发送 IPv4 地址。如果用户画像只有 IPv6 地址，Adapty 会在事件中省略 IP 地址。如需在可用时收集 IPv4 地址，请在 **App settings** 中开启 **Collect users' IP addresses**，并在激活 SDK 时保持 IP 收集功能启用。
 
 :::
 
 ### 将您的应用连接到 Adjust \{#connect-your-app-to-adjust\}
 
-完成上述步骤后，将以下两个方法添加到您的应用中。它们将建立您的应用与 Adjust 之间的通信：
+将以下两个值从 Adjust SDK 传递给 Adapty。
 
-1. **向 Adjust 发送订阅数据**：将 Adjust 设备 ID 传递给 `setIntegrationIdentifier()` SDK 方法
-2. **从 Adjust 接收归因数据**：使用 `updateExternalAttribution()` SDK 方法更新归因数据（在 SDK 4.1 版本之前该方法名为 `updateAttribution()`）
+1. 为了帮助 Adjust 将订阅事件与正确的设备进行匹配，请将 Adjust 设备 ID（ADID）传递给 `setIntegrationIdentifier()` 方法。
+2. 为了在 Adapty 中进行安装归因，请将 Adjust 的归因数据传递给 `updateExternalAttribution()` 方法（在 Adapty SDK 4.1 之前为 `updateAttribution()`）。
 
-如果使用 Adjust 5.0 或更高版本，请参考以下示例：
+从 Adapty SDK 4.9.0 开始，`setIntegrationIdentifier` 和 `updateExternalAttribution` 会在 SDK 将数据加入当前用户画像的队列后立即报告成功。SDK 会在后台将数据发送至 Adapty，并在网络错误导致发送失败时自动重试。
+
+如果在 `Adapty.identify()` 成功后 Adapty 用户画像 ID 发生了变化，请重新传入 Adjust 设备 ID。
+
+以下示例适用于 Adjust 5.0 及更高版本。
 
 <Tabs groupId="current-os" queryString>
 <TabItem value="swift" label="iOS (Swift)" default>
@@ -304,20 +308,22 @@ public void AttributionChangedCallback(AdjustAttribution attributionData) {
 
 </Tabs>
 
-## Web 购买（Stripe 和 Paddle）\{#web-purchases-stripe-and-paddle\}
+## 网页购买（Stripe 和 Paddle）\{#web-purchases-stripe-and-paddle\}
 
-Adjust 会接收 [Stripe](stripe) 和 [Paddle](paddle) 的购买记录，与 App Store 和 Google Play 的购买记录一同处理。Web 购买发生在应用之外，因此本身没有移动平台属性。Adapty 会使用买家的平台信息代替。当其 Adapty 用户画像是通过 App Store 或 Google Play 创建时，Web 购买会以该商店的来源发送给 Adjust：
+要将 [Stripe](stripe) 或 [Paddle](paddle) 的购买记录转发给 Adjust，Adapty 需要在买家的用户画像中至少有一个 ID。Adapty 支持 Adjust 设备 ID、IDFA、IDFV 或 Android 广告 ID。如果用户画像中不包含上述任何 ID，Adapty 将跳过该事件。
 
-| 买家的用户画像存储 | Adapty 随购买发送的内容 |
+对于来自 App Store 或 Google Play 的用户画像，Adapty 会根据买家用户画像中的商店来选择对应的应用 Token。
+
+| 买家画像存储 | Adapty 随购买发送的内容 |
 |:----------------------|:------------------------------------|
 | App Store             | 您的 iOS **App Token** 和 **OAuth Token**，以及买家的 `idfa` 和 `idfv`。 |
 | Google Play           | 您的 Android **App Token** 和 **OAuth Token**，以及买家的 `android_id` 和 `gps_adid`。 |
 
-购买事件会与安装时的同一设备关联发送至 Adjust，因此 Adjust 可以将其归因到引入该用户的广告系列。
+Adjust 可将此次购买与对应的安装相匹配，并将其归因到带来该用户的广告系列。
 
-Adjust 集成页面没有单独的 Stripe 或 Paddle 字段。Web 端购买会复用 [Connect Adapty to Adjust](#connect-adapty-to-adjust) 中配置的 iOS 和 Android 凭据。
+Adjust 集成页面没有单独的 Stripe 或 Paddle 字段。Web 端购买会复用[将 Adapty 连接到 Adjust](#connect-adapty-to-adjust) 中的 iOS 和 Android 凭据。
 
-从未打开过移动端应用的买家没有 Adjust 设备 ID，其用户画像是在 Stripe 或 Paddle 上创建的。Adapty 会使用您的 iOS **App Token** 将其购买事件发送给 Adjust，但不携带任何广告 ID。因此，Adjust 无法通过任何标识符将该购买与某次安装关联起来。
+对于来自 Stripe 或 Paddle 的用户画像，Adapty 会选择 iOS 的 **App Token**。从未打开过应用的买家可能不具备所需的任何 ID。
 
 ## 事件结构 \{#event-structure\}
 

@@ -48,15 +48,15 @@ Branchを連携するには、Adapty ダッシュボードの [Integrations > Br
 
 **How the revenue data should be send**では、**Gross revenue**、**Proceeds after store commission**、または**Proceeds after store commission and taxes**を選択してください。収益をUSDではなくユーザーが支払った通貨で報告するには、**Report in the user's currency**チェックボックスを選択してください。
 
-<ZoomImage id="integrations-branch-events.webp" width="600px" alt="Branch連携のイベントカード（イベントグループとAdaptyが送信するイベント名）" />
+<ZoomImage id="integrations-branch-events.webp" width="600px" alt="イベントグループとAdaptyが送信するイベント名が表示されたBranchインテグレーションのイベントカード" />
 
-Adaptyが提供するデフォルトのイベント名を使用することをお勧めします。ただし、必要に応じてイベント名を変更することも可能です。
+Adaptyが提供するデフォルトのイベント名を使用することをお勧めします。ただし、必要に応じてイベント名を変更することもできます。
 
-AdaptyはサーバーからサーバーへのインテグレーションでBranchにサブスクリプションイベントを送信するため、Branchダッシュボードですべてのサブスクリプションイベントを確認し、広告キャンペーンに紐付けることができます。
+Adaptyは選択したサブスクリプションイベントを直接Branchに送信します。Branchのダッシュボードでは、これらのイベントをユーザー獲得キャンペーンに紐付けることができます。
 
 ### アプリをBranchに接続する \{#connect-your-app-to-branch\}
 
-1. `.setIntegrationIdentifier()` SDKメソッドを呼び出して接続を初期化します。Branch Identity IDを`customerUserId`パラメーターに渡すことができます。
+**ユーザーがサインインしたとき**、アプリのユーザーIDをBranchの`setIdentity()`に渡してください。個人情報を含まないIDを渡すようにしてください。`setIdentity()`に渡すIDがAdaptyプロファイルの[カスタマーユーザーID](identifying-users)と異なる場合は、`setIdentity()`の値を`setIntegrationIdentifier()`メソッドにも渡してください。ユーザーがサインアウトしたときは、Branchの`logout()`を呼び出してIDをクリアしてください。
 
   <SdkIntegrationNote />
 
@@ -64,8 +64,9 @@ AdaptyはサーバーからサーバーへのインテグレーションでBranc
   <TabItem value="swift" label="iOS (Swift)" default>
 
   ```swift showLineNumbers
+  Branch.getInstance().setIdentity("YOUR_USER_ID")
   do {
-      try await Adapty.setIntegrationIdentifier(.branchId(<BRANCH_IDENTITY_ID>))
+      try await Adapty.setIntegrationIdentifier(.branchId("YOUR_USER_ID"))
   } catch {
       // handle the error
   }
@@ -74,20 +75,13 @@ AdaptyはサーバーからサーバーへのインテグレーションでBranc
   <TabItem value="kotlin" label="Android (Kotlin)" default>
 
   ```kotlin showLineNumbers
-  // login and update attribution and identifier
-  Branch.getAutoInstance(this)
-      .setIdentity("YOUR_USER_ID") { referringParams, error ->
-          referringParams?.let { data ->
-              Adapty.updateExternalAttribution(data.toString(), AdaptyExternalAttributionProvider.BRANCH) { error ->
-                  if (error != null) {
-                      //handle the error
-                  }
-              }
-          }
+  val userId = "YOUR_USER_ID"
+  Branch.getInstance().setIdentity(userId)
+  Adapty.setIntegrationIdentifier(AdaptyIntegrationIdentifier.branchId(userId)) { error ->
+      if (error != null) {
+          // handle the error
       }
-
-  // logout
-  Branch.getAutoInstance(context).logout()
+  }
   ```
   </TabItem>
   <TabItem value="flutter" label="Flutter" default>
@@ -99,7 +93,7 @@ AdaptyはサーバーからサーバーへのインテグレーションでBranc
   try {
       await Adapty().setIntegrationIdentifier(
           key: "branch_id",
-          value: <BRANCH_IDENTITY_ID>,
+          value: "YOUR_USER_ID",
       );
   } on AdaptyError catch (adaptyError) {
       // handle the error
@@ -124,28 +118,37 @@ AdaptyはサーバーからサーバーへのインテグレーションでBranc
   </TabItem>
   </Tabs>
 
-2. `.updateExternalAttribution()` メソッド（SDK バージョン 4.1 より前は `.updateAttribution()` という名前）を使ってアトリビューションデータを保存します。前のステップで Branch ユーザー ID を指定しなかった場合は、ここで `networkUserId` パラメーターに渡してください。
+**Branchがセッションを開始したとき**、そのコールバックからアトリビューションデータを取得し、`updateExternalAttribution()`メソッド（Adapty SDK 4.1以前は`updateAttribution()`）に渡してください。BranchがAdapty初期化完了前にデータを返した場合は、初期化が成功するまでデータを保持しておいてください。`Adapty.identify()`が実行中の場合は、その完了を待ってから送信してください。匿名ユーザーの場合は、サインインを待たずにアトリビューションを送信してください。保存済みのアトリビューションを[置き換えられる条件](attribution-integration#select-a-single-attribution-source)には制限があります。
 
   <Tabs groupId="current-os" queryString>
   <TabItem value="swift" label="iOS (Swift)" default>
 
   ```swift showLineNumbers
-  class YourBranchImplementation {
-      func initializeBranch() {
-          // Pass the attribution you receive from the initializing method of Branch iOS SDK to Adapty.
-          Branch.getInstance().initSession(launchOptions: launchOptions) { (data, error) in
-              if let data {
-                  Adapty.updateExternalAttribution(data, provider: .branch)
-              }
-          }
+  // In the app delegate, pass the launch options from didFinishLaunchingWithOptions to initSession.
+  Branch.getInstance().initSession(launchOptions: launchOptions) { data, error in
+      if let data {
+          Adapty.updateExternalAttribution(data, provider: .branch)
       }
   }
   ```
   </TabItem>
   <TabItem value="kotlin" label="Android (Kotlin)" default>
 
+  `onStart()` メソッド内で、[Branch セッション](https://help.branch.io/developer-hub/android-basic-integration)コールバックからアトリビューションデータを渡します。
+
   ```kotlin showLineNumbers
-  //everything is in the above snippet for Android
+  Branch.sessionBuilder(this).withCallback { referringParams, error ->
+      if (error == null && referringParams != null) {
+          Adapty.updateExternalAttribution(
+              referringParams.toString(),
+              AdaptyExternalAttributionProvider.BRANCH
+          ) { adaptyError ->
+              if (adaptyError != null) {
+                  // handle the error
+              }
+          }
+      }
+  }.withData(intent.data).init()
   ```
   </TabItem>
   <TabItem value="flutter" label="Flutter (Dart)" default>
@@ -235,22 +238,22 @@ Adapty は、[**Branch インテグレーションページ**](https://app.adapt
 
 各パラメータの説明：
 
-| パラメーター                           | タイプ | 説明                                                                                                                      |
+| パラメータ                         | タイプ | 説明                                                                                                             |
 |:-------------------------------|:-------|:------------------------------------------------------------------------------------------------------------------------|
-| `branch_key`                   | String | Branch キー。                                                                                                              |
-| `name`                         | String | Branch イベント名（Adapty イベントからマッピング。例："PURCHASE"）。                                                                          |
-| `user_data`                    | Object | ユーザー情報。                                                                                                                 |
-| `user_data.os`                 | String | "Android" または "iOS"。                                                                                                    |
-| `user_data.developer_identity` | String | ユーザーの Customer User ID。                                                                                                 |
-| `user_data.country`            | String | ユーザーの IP に基づく国コード。                                                                                                      |
-| `user_data.ip`                 | String | ユーザーの IP アドレス。                                                                                                          |
-| `user_data.idfa`               | String | **iOS のみ**。広告識別子（ID for Advertisers）。                                                                                   |
-| `user_data.idfv`               | String | **iOS のみ**。ベンダー識別子（ID for Vendors）。                                                                                     |
-| `user_data.aaid`               | String | **Android のみ**。Google 広告 ID。                                                                                           |
-| `event_data`                   | Object | 標準イベント指標（PURCHASE などのイベントにのみ存在）。                                                                                        |
-| `event_data.transaction_id`    | String | ストアのトランザクション ID。                                                                                                        |
-| `event_data.revenue`           | Float  | 収益額。                                                                                                                    |
-| `event_data.currency`          | String | 通貨コード（例："USD"）。                                                                                                         |
+| `branch_key`                   | String | Branch キー。                                                                                                        |
+| `name`                         | String | Branch イベント名（Adapty イベントからマッピングされる。例: "PURCHASE"）。                                                     |
+| `user_data`                    | Object | ユーザー情報。                                                                                                       |
+| `user_data.os`                 | String | "Android" または "iOS"。                                                                                                     |
+| `user_data.developer_identity` | String | Branch の `setIdentity()` と Adapty の `setIntegrationIdentifier()` の両方に渡す ID。プロファイルに Branch ID がない場合、Adapty はカスタマーユーザー ID を送信し、そのID も存在しない場合は Adapty プロファイル ID を送信します。 |
+| `user_data.country`            | String | ユーザーの IP に基づく国コード。                                                                                        |
+| `user_data.ip`                 | String | ユーザーの IP アドレス。                                                                                                      |
+| `user_data.idfa`               | String | **iOS のみ**。広告主向け ID。                                                                                       |
+| `user_data.idfv`               | String | **iOS のみ**。ベンダー向け ID。                                                                                           |
+| `user_data.aaid`               | String | **Android のみ**。Google 広告 ID。                                                                                |
+| `event_data`                   | Object | 標準イベント指標（PURCHASE などのイベントにのみ含まれる）。                                                  |
+| `event_data.transaction_id`    | String | ストアのトランザクション ID。                                                                                                   |
+| `event_data.revenue`           | Float  | 収益額。                                                                                                         |
+| `event_data.currency`          | String | 通貨コード（例: "USD"）。                                                                                            |
 | `custom_data`                  | Object | 詳細なイベント属性（利用可能なすべての[イベントフィールド](webhook-event-types-and-fields#for-most-event-types)を含む）。 |
 
 ## トラブルシューティング \{#troubleshooting\}

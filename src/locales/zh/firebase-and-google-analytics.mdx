@@ -32,38 +32,40 @@ Adapty 按 `subscription_state`（`subscribed`、`active_trial`、`never_subscri
 
 ## 集成工作原理 \{#how-the-integration-works\}
 
-1. 当用户首次打开您的应用时，Firebase SDK 会为该安装创建一个唯一标识符——**Firebase App Instance ID**。Firebase 和 Google Analytics 使用此 ID 来识别每个事件对应的安装来源。
-2. 您的应用将 Firebase App Instance ID 传递给 Adapty SDK，Adapty 将用户的用户画像与该 Firebase 安装关联起来。
-3. 当用户完成购买时，Adapty 服务器会将事件连同 Firebase App Instance ID 一起转发给 Firebase。数据通过服务器之间直接交换，不经过应用本身。
-4. Firebase 将购买事件与对应的安装匹配，这样您就能在看板中看到购买行为与用户在应用内其他操作的完整关联。
+1. 当用户第一次打开您的应用时，Firebase SDK 会为该安装创建一个唯一标识符——**Firebase App Instance ID**。Firebase 和 Google Analytics 通过 App Instance ID 将每个事件与对应的安装关联起来。
+2. 您的应用将 Firebase App Instance ID 传递给 Adapty SDK，Adapty 将用户画像与该 Firebase 安装绑定。
+3. 当用户发生购买时，Adapty 服务器会携带 Firebase App Instance ID，以服务器对服务器的方式将事件转发给 Firebase，整个数据交换在应用外部完成。
+4. Firebase 将购买事件与对应安装匹配，您就能在同一视图中看到购买记录以及该用户在应用内的所有其他行为。
 
 :::note
-Firebase App Instance ID 是设备级别的标识符。当同一个 Adapty 用户在其他设备上打开应用时，新的 Firebase ID 会覆盖之前的记录。请使用 [customer user ID](identifying-users) 来跨设备维持用户身份。
+Firebase App Instance ID 是设备专属的。当你的应用从第二台设备为同一个 Adapty 用户画像发送 Firebase ID 时，Adapty 会用新 ID 替换该用户画像上的原有 ID。如需跨设备识别同一用户，请在每台设备上传入相同的 [customer user ID](identifying-users)。
 :::
 
 ### Web 购买（Stripe 和 Paddle）\{#web-purchases-stripe-and-paddle\}
 
-Stripe 或 Paddle 的购买行为只有在买家**先**启动移动应用后，才能传达到 Firebase。Firebase App Instance ID 必须在 Web 购买触发**之前**完成设置。
+要将 Stripe 或 Paddle 的购买数据转发至 Firebase，Adapty 需要在买家的用户画像中获取 Firebase App Instance ID。Web 结账流程不会自动提供该 ID。请在[应用启动时](#configure-your-app-code)从移动端传入该 ID，确保在买家开始结账之前完成。
 
-对于 App Store 和 Play Store 的购买，这一过程会自动完成。它们在移动应用内发起，与 [`setIntegrationIdentifier`](#configure-your-app-code) 调用同步进行，因此在购买触发时 Firebase ID 已经就位。
+App Store 和 Google Play 的购买同样有此要求。从 Adapty SDK 4.9.0 起，`setIntegrationIdentifier` 在 SDK 将 ID 加入队列时即返回成功。SDK 会在后台将该 ID 发送至 Adapty，并在遇到网络错误时自动重试。
 
-Stripe 和 Paddle 的购买行为发生在应用外部的网页端。你的移动应用必须在启动时调用 `setIntegrationIdentifier`——在任何网页购买触发之前。否则 Adapty 没有可用的 ID 来关联，购买记录将永远无法到达 Firebase。
+如果在 Adapty 尝试转发购买事件时，用户画像缺少该 ID，Adapty 会跳过此事件。Adapty 不会在保存 ID 后自动重新发送该事件。
 
 ### 局限性 \{#limitations\}
 
-- **不是 Google Ads 归因工具。** 此集成将 Adapty 事件发送到 Firebase 和 Google Analytics 用于数据分析，不会将应用安装归因到 Google Ads 广告系列（UAC / 通用应用广告系列），也不会区分付费流量与自然流量。如需安装归因，请使用 Adapty 内置的 [Adapty Attribution](adapty-user-acquisition)。
-- **历史事件在用户首次启动时同步到 Firebase。** Adapty 不会重新发送在你启用集成之前已处理的事件。但当现有订阅用户首次启动包含 Adapty SDK 的版本时，Adapty 会获取其完整的应用商店历史记录并像处理普通事件一样转发——Firebase 会将初始购买、续订、试用转化和一次性购买统一映射到 GA4 的 `purchase` 事件，因此 Adapty 会为每条回填的续订附带收入数据一并发送。（历史数据同样存储在 Adapty 的 [S3](s3-exports) / [GCS](google-cloud-storage) 导出中，但将其导入 Firebase 不在此集成范围内。）
-- **仅通过网页购买的用户不会同步到 Firebase。** Adapty 通过移动应用设置的 Firebase App Instance ID 将购买记录转发到 Firebase。从未安装过应用的买家没有该 ID，其购买记录不会同步到 Firebase。详情请参阅上文的 [网页购买（Stripe 和 Paddle）](#web-purchases-stripe-and-paddle)，也可考虑使用 [FunnelFox 的 Firebase 集成](https://funnelfox.com/docs/integrations/subscription-management/adapty) 或 Google Analytics 网页数据流进行网页端追踪。
-- **网页购买受各平台特定限制约束。** 请参阅 [Stripe 集成限制](stripe#current-limitations) 和 [Paddle 集成限制](paddle#current-limitations)。
+- **并非 Google Ads 归因工具。** 此集成将 Adapty 事件发送到 Firebase 和 Google Analytics 用于数据分析，不会将应用安装归因到 Google Ads 广告系列（UAC / Universal App Campaigns），也无法区分付费流量和自然流量。如需归因安装，请配置 [Adapty 归因](adapty-user-acquisition)。
+- **历史事件在用户首次启动时同步到 Firebase。** Adapty 不会重新发送在启用集成之前已处理的事件。但当现有订阅者首次启动包含 Adapty SDK 的版本时，Adapty 会获取其完整的商店历史记录并像处理普通事件一样转发——Firebase 会将初始购买、续订、试用转化和一次性购买都映射到 GA4 的 `purchase` 事件，因此 Adapty 在发送每条回填的续订记录时都会附带收入数据。（历史数据也存储在 Adapty 的 [S3](s3-exports) / [GCS](google-cloud-storage) 导出中，但将其导入 Firebase 不在此集成范围内。）
+- **仅通过网页购买的用户数据无法同步到 Firebase。** Adapty 通过移动应用设置的 Firebase App Instance ID 将购买数据转发到 Firebase。从未安装过应用的购买者没有该 ID，其购买记录无法同步到 Firebase。详情请参阅上方的 [网页购买（Stripe 和 Paddle）](#web-purchases-stripe-and-paddle)，并考虑使用 [FunnelFox 的 Firebase 集成](https://funnelfox.com/docs/integrations/subscription-management/adapty) 或 Google Analytics 网页数据流进行网页端追踪。
+- **网页购买受限于各商店的具体限制。** 详见 [Stripe 集成限制](stripe#current-limitations) 和 [Paddle 集成限制](paddle#current-limitations)。
 
 ## 配置说明 \{#setup-instructions\}
 
 ### 配置 Firebase \{#configure-firebase\}
 
-1. 打开 [Firebase 控制台](https://console.firebase.google.com/)，选择或新建一个项目。为了避免沙盒事件污染生产环境数据，建议为开发构建单独创建一个 Firebase 项目。
-2. 将项目关联到 Google Analytics 属性。Firebase 在创建项目时会提示你进行关联，也可以之后通过 **Project settings** > **Integrations** > **Google Analytics** 添加。
+为了防止开发版本的事件混入生产环境的数据分析，请将一个独立的 Adapty 测试应用连接到测试 Firebase 项目。在测试应用的[集成设置](#configure-adapty)中，填入测试项目的 Firebase 应用 ID 和 API 密钥。然后将开发版本配置为使用该 Firebase 项目，并填入 Adapty 测试应用的公共 SDK 密钥。
 
-    <ZoomImage id="firebase-analytics-integration-settings.webp" width="700px" alt="Adapty 看板 Firebase 集成设置页面" />
+1. 打开 [Firebase Console](https://console.firebase.google.com/) 并选择或创建一个项目。
+2. 将项目与 Google Analytics 属性关联。Firebase 会在项目创建时提示你进行关联，也可以稍后通过 **Project settings** > **Integrations** > **Google Analytics** 添加。
+
+    <ZoomImage id="firebase-analytics-integration-settings.webp" width="700px" alt="Adapty Dashboard Firebase integration settings page" />
 
 3. 在 **Project settings** > **General** > **Your apps** 中，为你发布的每个平台（iOS / Android / Web）添加一条记录。对于 Stripe 和 Paddle，请添加 Web 应用记录——这两者都没有原生应用类型。每条记录会生成一个唯一的 **Firebase App ID** 以及 Google Analytics 中对应的数据流。在后续设置时，你需要将该 ID 粘贴到 Adapty 的 Firebase 集成设置中。
 
@@ -111,9 +113,9 @@ Stripe 和 Paddle 的购买行为发生在应用外部的网页端。你的移�
 请确保你的应用已集成 <InlineTooltip tooltip="Firebase SDK">[iOS](https://firebase.google.com/docs/ios/setup)、[Android](https://firebase.google.com/docs/android/setup)、[Flutter](https://firebase.google.com/docs/flutter/setup)、[Unity](https://firebase.google.com/docs/unity/setup)、[React Native](https://rnfirebase.io/) 和 [Capacitor](https://github.com/capawesome-team/capacitor-firebase)</InlineTooltip>。
 :::
 
-Adapty 需要在每个事件中包含 **Firebase App Instance ID**，否则数据将无法送达 Firebase（`MISSING_INTEGRATION_ID`）。
+Adapty 需要在每个事件中包含 **Firebase App Instance ID**，否则事件无法到达 Firebase（`MISSING_INTEGRATION_ID`）。
 
-在 `FirebaseApp.configure()` 和 `Adapty.activate()` 调用之后，向 Firebase SDK 请求 App Instance ID，并通过 `setIntegrationIdentifier` 将其传递给 Adapty。每次应用启动时执行一次，且须在任何购买流程开始之前完成。
+每次应用启动时，先初始化 Firebase 和 Adapty。在用户进行购买之前，从 Firebase 获取 App Instance ID，并通过 `setIntegrationIdentifier()` 将其传递给 Adapty。
 
 <SdkIntegrationNote />
 
@@ -256,20 +258,26 @@ try {
 
 要确认 Adapty 已从你的应用收到 Firebase App Instance ID：
 
-1. 在测试设备上打开您的应用。
+1. 在测试设备上，打开您的应用。
 2. 找到测试用户的 ID：
-   - 如果您的应用设置了 [customer user ID](identifying-users)，请用测试账号登录，并复制该账号的 customer user ID。
+   - 如果您的应用设置了 [customer user ID](identifying-users)，请使用测试账号登录，并复制该账号的 customer user ID。
    - 如果您的应用未设置 customer user ID，请在应用代码中调用 `getProfile`，并从返回结果中复制 profile ID。
 3. 在 Adapty 看板中，打开 **Profiles & Segments** > **Profiles**。[搜索](profiles-crm#finding-users)您复制的 ID，然后点击该用户画像。
-4. 在 **Attributes** 部分，找到 **Firebase**。将 **App instance ID** 与您的应用传给 `setIntegrationIdentifier` 的值进行比对。如果该部分未显示 **Firebase**，说明 Adapty 未收到该 ID，请检查[应用代码中的调用](#configure-your-app-code)。
+4. 在 **Attributes** > **Firebase** 下，将 **App instance ID** 与您的应用传入 `setIntegrationIdentifier` 的值进行比对。
 
-确认事件是否正常流转的最快方式是使用 Firebase DebugView：
+如果 **Firebase** 仍然缺失，说明该用户画像没有保存 ID。从 Adapty SDK 4.9.0 开始，SDK 会在后台将 ID 发送给 Adapty，并在网络错误时自动重试。为了给 SDK 足够的时间进行重试，请在设备联网时保持应用处于打开状态，然后在 Adapty 看板中刷新用户画像页面。
 
-1. 在测试设备上，[启用 Firebase 调试模式](https://firebase.google.com/docs/analytics/debugview#enable_debug_mode)后运行你的应用。
-2. 触发一次沙盒购买，或任何你已在 Adapty 看板中启用的事件。
-3. 打开 Firebase Console > **Analytics** > **DebugView**。事件会在数秒内出现，并附带所有参数。
+如果 ID 仍然缺失或与测试设备上的 ID 不一致，请确认你打开的是测试用户的用户画像，并验证[你的应用是否已为该用户画像传递了 Firebase App Instance ID](#configure-your-app-code)。
 
-标准报告——实时报告、报告和目标受众——将在几分钟到 24 小时内刷新，具体取决于报告类型。DebugView 是唯一能实时确认的地方。
+要验证事件是否成功送达，请先确认您设备上的构建版本已连接到您的 [Adapty 测试应用及 Firebase 测试项目](#configure-firebase)。
+
+1. 打开 [Firebase 集成设置](#configure-adapty)。在 **Events** 卡片上，选择测试设备的平台。找到一个已启用的事件，记下其 **Sent as** 名称。
+2. 在测试设备上触发该事件。例如，如果 **Trial started** 已启用，则在沙盒中开始免费试用。
+3. 至少等待五分钟。Adapty 会延迟向 Firebase 发送数据，以便您的应用有时间将 Firebase App Instance ID 传递给 Adapty。
+4. 打开 Adapty 看板中的 [**Event feed**](event-feed)，找到测试事件。Firebase 应显示在[**Delivered** 列](event-statuses)中。
+5. 在您的 Google Analytics 测试媒体资源中打开 [**Reports** > **Realtime**](https://developers.google.com/analytics/devguides/collection/protocol/ga4/verify-implementation?client_type=firebase)。**Event count by Event name** 卡片应列出您在第 1 步中记下的名称。
+
+**Realtime** 报告可确认 Google Analytics 已接收到事件。标准报告中来自 Adapty 的事件可能需要更长时间才会显示。
 
 ## 在报告和目标受众中使用订阅数据 \{#use-subscription-data-in-reports-and-audiences\}
 
@@ -318,11 +326,11 @@ Adapty 会将文本值截断至 100 个字符。ID 通常较短，但名称可�
 
 ## 故障排查 \{#troubleshooting\}
 
-### Firebase 中没有出现事件 \{#events-dont-appear-in-firebase\}
+### Firebase 中没有显示事件 \{#events-dont-appear-in-firebase\}
 
-- 确认 Firebase App Instance ID 在**首次购买之前**已设置完毕。没有 Firebase ID 的事件无法到达 Firebase，并会产生错误。如需查看 Adapty 是否已获取该 ID，请按照[验证集成](#verify-the-integration)中的说明打开用户的用户画像。用户画像不会显示 Adapty 何时收到该 ID。
+- 在[用户画像](#verify-the-integration)中检查 Firebase App Instance ID。如果 Adapty 尝试转发事件时该用户画像没有 ID，Adapty 会跳过该事件。用户画像不会显示 Adapty 收到 ID 的时间。
 - 确认 Firebase Console 中关联的 Google Analytics 属性与数据流匹配。
-- 确认 Adapty 中的凭据组合（ID + 密钥）与所在平台一致。
+- 确认 Adapty 中配置的凭据（ID + 密钥）与所选平台一致。
 
 ### `access_level_updated` 在事件流中显示为已跳过 \{#access_level_updated-shows-as-skipped-in-the-event-feed\}
 
@@ -330,7 +338,7 @@ Adapty 会将文本值截断至 100 个字符。ID 通常较短，但名称可�
 
 ### 沙盒事件污染生产数据 \{#sandbox-events-pollute-production-data\}
 
-Adapty 会将沙盒和生产环境的交易都转发到同一个 Firebase 项目。参见[配置 Firebase](#configure-firebase)——为开发构建使用独立的 Firebase 项目可以从根本上避免这一问题。
+对于每个平台，Adapty 会将沙盒和生产环境的交易数据都转发到同一个 Firebase 项目。如果某个构建版本连接的是你的生产环境 Adapty 应用，该版本产生的沙盒事件就会进入你的生产环境 Firebase 项目。建议为开发版本[将单独的 Adapty 测试应用连接到测试 Firebase 项目](#configure-firebase)。
 
 ### Firebase 对 StoreKit 2 应用的收入统计不足 \{#firebase-undercounts-revenue-for-storekit-2-apps\}
 
@@ -342,11 +350,11 @@ Firebase 会为每笔 StoreKit 1 购买自动记录一个 `in_app_purchase` 事�
 
 ### Adapty Analytics 与 Firebase 数据不一致 \{#adapty-analytics-and-firebase-numbers-diverge\}
 
-- **StoreKit 2**：目前最主要的原因。请参阅 [Firebase 在 StoreKit 2 应用中的收入统计不足](#firebase-undercounts-revenue-for-storekit-2-apps)。
-- **SDK 覆盖率**：Firebase 只统计通过 Firebase App Instance ID 上报事件的用户。旧版本应用不会发起该调用，Adapty 仍会统计这些用户，而 Firebase 不会。
-- **沙盒事件**：Adapty 也会将沙盒交易转发给 Firebase。建议为开发版本使用独立的 Firebase 项目以便区分。
-- **首次启动历史记录导入**：当现有订阅用户首次启动包含 Adapty SDK 的版本时，Adapty 会将其完整的商店历史记录转发给 Firebase，将所有历史续订作为带有收入数据的 GA4 `purchase` 事件发送。这可能导致 Firebase 在相关时段内报告的收入远高于 Adapty。请参阅[限制说明](#limitations)。
-- **数据采样**：Google Analytics Explorations 会对大型数据集进行采样。如需未采样的数据，请查看实时视图或标准报告。
+- **StoreKit 2**：迄今为止最主要的原因。请参阅 [Firebase 对 StoreKit 2 应用的收入统计不足](#firebase-undercounts-revenue-for-storekit-2-apps)。
+- **SDK 覆盖率**：Firebase 只统计其应用实例 ID 有效的用户事件。旧版本用户不会触发该调用，Adapty 仍会统计这些用户，Firebase 则不会。
+- **沙盒事件**：Adapty 会将沙盒交易转发给 Firebase。对于开发构建版本，请[将单独的 Adapty 测试应用连接到测试 Firebase 项目](#configure-firebase)。
+- **首次启动历史导入**：当已有订阅用户首次启动集成了 Adapty SDK 的版本时，Adapty 会将其完整的商店历史记录转发给 Firebase，并将每笔过往续费作为 GA4 `purchase` 事件（含收入）上报。对于受影响的时间段，Firebase 报告的收入可能远高于 Adapty。请参阅[限制说明](#limitations)。
+- **数据抽样**：Google Analytics 探索报告会对大型数据集进行抽样处理。如需无抽样的统计数据，请查看实时视图或标准报告。
 
 ### 自定义事件名称被 Google Analytics 拒绝 \{#custom-event-names-are-rejected-by-google-analytics\}
 

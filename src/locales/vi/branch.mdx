@@ -48,15 +48,15 @@ Phía dưới phần thông tin xác thực, có ba nhóm sự kiện bạn có 
 
 Trong **How the revenue data should be send**, chọn **Gross revenue**, **Proceeds after store commission**, hoặc **Proceeds after store commission and taxes**. Để báo cáo doanh thu theo đơn vị tiền tệ mà người dùng đã thanh toán thay vì USD, hãy chọn hộp kiểm **Report in the user's currency**.
 
-<ZoomImage id="integrations-branch-events.webp" width="600px" alt="Thẻ Events của tích hợp Branch với các nhóm sự kiện và tên mà Adapty gửi" />
+<ZoomImage id="integrations-branch-events.webp" width="600px" alt="Thẻ sự kiện của tích hợp Branch với các nhóm sự kiện và tên mà Adapty gửi" />
 
-Chúng tôi khuyên bạn nên sử dụng tên sự kiện mặc định do Adapty cung cấp. Tuy nhiên, bạn có thể thay đổi tên sự kiện theo nhu cầu của mình.
+Chúng tôi khuyên bạn sử dụng tên sự kiện mặc định do Adapty cung cấp. Tuy nhiên, bạn có thể thay đổi tên sự kiện theo nhu cầu của mình.
 
-Adapty sẽ gửi các sự kiện gói đăng ký đến Branch thông qua tích hợp server-to-server, cho phép bạn xem tất cả sự kiện gói đăng ký trong Branch dashboard và liên kết chúng với các chiến dịch thu hút người dùng của bạn.
+Adapty gửi các sự kiện gói đăng ký mà bạn chọn trực tiếp đến Branch. Trong Branch dashboard, bạn có thể liên kết các sự kiện này với các chiến dịch thu hút người dùng của mình.
 
 ### Kết nối ứng dụng với Branch \{#connect-your-app-to-branch\}
 
-1. Gọi phương thức SDK `.setIntegrationIdentifier()` để khởi tạo kết nối. Bạn có thể truyền Branch Identity ID vào tham số `customerUserId`.
+**Khi người dùng đăng nhập**, hãy truyền user ID của ứng dụng vào `setIdentity()` của Branch. Dùng ID không chứa thông tin cá nhân. Nếu ID bạn truyền vào `setIdentity()` khác với [customer user ID](identifying-users) trên hồ sơ người dùng Adapty, hãy truyền giá trị `setIdentity()` đó vào phương thức `setIntegrationIdentifier()` luôn. Khi người dùng đăng xuất, gọi `logout()` của Branch để xóa danh tính.
 
   <SdkIntegrationNote />
 
@@ -64,8 +64,9 @@ Adapty sẽ gửi các sự kiện gói đăng ký đến Branch thông qua tíc
   <TabItem value="swift" label="iOS (Swift)" default>
 
   ```swift showLineNumbers
+  Branch.getInstance().setIdentity("YOUR_USER_ID")
   do {
-      try await Adapty.setIntegrationIdentifier(.branchId(<BRANCH_IDENTITY_ID>))
+      try await Adapty.setIntegrationIdentifier(.branchId("YOUR_USER_ID"))
   } catch {
       // handle the error
   }
@@ -74,20 +75,13 @@ Adapty sẽ gửi các sự kiện gói đăng ký đến Branch thông qua tíc
   <TabItem value="kotlin" label="Android (Kotlin)" default>
 
   ```kotlin showLineNumbers
-  // login and update attribution and identifier
-  Branch.getAutoInstance(this)
-      .setIdentity("YOUR_USER_ID") { referringParams, error ->
-          referringParams?.let { data ->
-              Adapty.updateExternalAttribution(data.toString(), AdaptyExternalAttributionProvider.BRANCH) { error ->
-                  if (error != null) {
-                      //handle the error
-                  }
-              }
-          }
+  val userId = "YOUR_USER_ID"
+  Branch.getInstance().setIdentity(userId)
+  Adapty.setIntegrationIdentifier(AdaptyIntegrationIdentifier.branchId(userId)) { error ->
+      if (error != null) {
+          // handle the error
       }
-
-  // logout
-  Branch.getAutoInstance(context).logout()
+  }
   ```
   </TabItem>
   <TabItem value="flutter" label="Flutter" default>
@@ -99,7 +93,7 @@ Adapty sẽ gửi các sự kiện gói đăng ký đến Branch thông qua tíc
   try {
       await Adapty().setIntegrationIdentifier(
           key: "branch_id",
-          value: <BRANCH_IDENTITY_ID>,
+          value: "YOUR_USER_ID",
       );
   } on AdaptyError catch (adaptyError) {
       // handle the error
@@ -124,28 +118,37 @@ Adapty sẽ gửi các sự kiện gói đăng ký đến Branch thông qua tíc
   </TabItem>
   </Tabs>
 
-2. Sử dụng phương thức `.updateExternalAttribution()` (tên cũ là `.updateAttribution()` trước phiên bản SDK 4.1) để lưu dữ liệu attribution. Nếu bạn chưa chỉ định Branch user ID ở bước trước, hãy truyền nó vào tham số `networkUserId` tại đây.
+**Khi Branch bắt đầu một phiên**, hãy truyền dữ liệu attribution từ callback của nó vào phương thức `updateExternalAttribution()` (trước Adapty SDK 4.1 là `updateAttribution()`). Nếu Branch trả về dữ liệu trước khi quá trình kích hoạt Adapty hoàn tất, hãy giữ lại dữ liệu đó cho đến khi kích hoạt thành công. Nếu `Adapty.identify()` đang chạy, hãy đợi cho đến khi nó hoàn tất. Với người dùng ẩn danh, hãy gửi attribution mà không cần đợi đăng nhập. Adapty có giới hạn về thời điểm có thể [thay thế attribution đã lưu](attribution-integration#select-a-single-attribution-source).
 
   <Tabs groupId="current-os" queryString>
   <TabItem value="swift" label="iOS (Swift)" default>
 
   ```swift showLineNumbers
-  class YourBranchImplementation {
-      func initializeBranch() {
-          // Pass the attribution you receive from the initializing method of Branch iOS SDK to Adapty.
-          Branch.getInstance().initSession(launchOptions: launchOptions) { (data, error) in
-              if let data {
-                  Adapty.updateExternalAttribution(data, provider: .branch)
-              }
-          }
+  // In the app delegate, pass the launch options from didFinishLaunchingWithOptions to initSession.
+  Branch.getInstance().initSession(launchOptions: launchOptions) { data, error in
+      if let data {
+          Adapty.updateExternalAttribution(data, provider: .branch)
       }
   }
   ```
   </TabItem>
   <TabItem value="kotlin" label="Android (Kotlin)" default>
 
+  Trong `onStart()` của activity, hãy truyền dữ liệu attribution từ callback của [Branch session](https://help.branch.io/developer-hub/android-basic-integration).
+
   ```kotlin showLineNumbers
-  //everything is in the above snippet for Android
+  Branch.sessionBuilder(this).withCallback { referringParams, error ->
+      if (error == null && referringParams != null) {
+          Adapty.updateExternalAttribution(
+              referringParams.toString(),
+              AdaptyExternalAttributionProvider.BRANCH
+          ) { adaptyError ->
+              if (adaptyError != null) {
+                  // handle the error
+              }
+          }
+      }
+  }.withData(intent.data).init()
   ```
   </TabItem>
   <TabItem value="flutter" label="Flutter (Dart)" default>
@@ -235,22 +238,22 @@ Adapty gửi các sự kiện đã chọn đến Branch theo cấu hình trong t
 
 Trong đó:
 
-| Tham số                        | Kiểu   | Mô tả                                                                                                                           |
-|:-------------------------------|:-------|:--------------------------------------------------------------------------------------------------------------------------------|
-| `branch_key`                   | String | Branch Key của bạn.                                                                                                             |
-| `name`                         | String | Tên sự kiện Branch (ánh xạ từ sự kiện Adapty, ví dụ: "PURCHASE").                                                              |
-| `user_data`                    | Object | Thông tin người dùng.                                                                                                           |
-| `user_data.os`                 | String | "Android" hoặc "iOS".                                                                                                           |
-| `user_data.developer_identity` | String | Customer User ID của người dùng.                                                                                                |
-| `user_data.country`            | String | Mã quốc gia dựa trên IP của người dùng.                                                                                         |
+| Tham số                        | Kiểu   | Mô tả                                                                                                             |
+|:-------------------------------|:-------|:------------------------------------------------------------------------------------------------------------------------|
+| `branch_key`                   | String | Branch Key của bạn.                                                                                                        |
+| `name`                         | String | Tên sự kiện Branch (ánh xạ từ sự kiện Adapty, ví dụ: "PURCHASE").                                                     |
+| `user_data`                    | Object | Thông tin người dùng.                                                                                                       |
+| `user_data.os`                 | String | "Android" hoặc "iOS".                                                                                                     |
+| `user_data.developer_identity` | String | ID bạn truyền vào cả `setIdentity()` của Branch và `setIntegrationIdentifier()` của Adapty. Nếu hồ sơ người dùng không có Branch ID, Adapty sẽ gửi customer user ID hoặc, nếu ID đó cũng không có, thì gửi Adapty profile ID. |
+| `user_data.country`            | String | Mã quốc gia dựa trên IP của người dùng.                                                                                        |
 | `user_data.ip`                 | String | Địa chỉ IP của người dùng.                                                                                                      |
-| `user_data.idfa`               | String | **Chỉ iOS**. ID for Advertisers.                                                                                                |
-| `user_data.idfv`               | String | **Chỉ iOS**. ID for Vendors.                                                                                                    |
-| `user_data.aaid`               | String | **Chỉ Android**. Google Advertising ID.                                                                                         |
-| `event_data`                   | Object | Chỉ số sự kiện tiêu chuẩn (chỉ có với PURCHASE và các sự kiện tương tự).                                                       |
-| `event_data.transaction_id`    | String | ID giao dịch của cửa hàng.                                                                                                      |
-| `event_data.revenue`           | Float  | Số tiền doanh thu.                                                                                                              |
-| `event_data.currency`          | String | Mã tiền tệ (ví dụ: "USD").                                                                                                      |
+| `user_data.idfa`               | String | **Chỉ iOS**. ID for Advertisers.                                                                                       |
+| `user_data.idfv`               | String | **Chỉ iOS**. ID for Vendors.                                                                                           |
+| `user_data.aaid`               | String | **Chỉ Android**. Google Advertising ID.                                                                                |
+| `event_data`                   | Object | Các chỉ số sự kiện tiêu chuẩn (chỉ có với PURCHASE và các sự kiện tương tự).                                                  |
+| `event_data.transaction_id`    | String | ID giao dịch của cửa hàng.                                                                                                   |
+| `event_data.revenue`           | Float  | Số tiền doanh thu.                                                                                                         |
+| `event_data.currency`          | String | Mã tiền tệ (ví dụ: "USD").                                                                                            |
 | `custom_data`                  | Object | Thuộc tính chi tiết của sự kiện (chứa tất cả các [trường sự kiện](webhook-event-types-and-fields#for-most-event-types) có sẵn). |
 
 ## Khắc phục sự cố \{#troubleshooting\}

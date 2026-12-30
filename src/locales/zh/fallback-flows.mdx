@@ -1,27 +1,33 @@
 ---
 title: "备用流程"
-description: "在 Adapty 中设置本地备用流程，确保设备离线时流程仍可正常展示。"
+description: "在 Adapty 中设置本地备用流程，确保设备离线时流程仍可正常显示。"
 metadataTitle: "在 Adapty 中使用备用流程 | Adapty 文档"
 keywords: ['fallback', 'fallbacks', 'flow', 'flows']
 ---
 
 为了保持流畅的用户体验，为你的[流程](adapty-flow-builder)设置**备用版本**非常重要。
 
-当您的应用请求流程时，Adapty SDK 会联系我们的服务器获取其配置。如果 SDK 无法从主 Adapty API 获取流程（网络问题、服务器故障），它会回退到其他来源：
+如果 Adapty SDK 无法从主 Adapty API 获取流程，它会检查其他来源。
 
-- 如果用户已经查看过该流程，SDK 将使用缓存副本。
-- 如果主 Adapty API 无响应，SDK 将从备用 Adapty 服务器请求流程。
-- 如果两者均不可用，SDK 将加载打包在应用内的备用配置文件。
+- SDK 会检查缓存中是否有与用户目标受众匹配的流程。
+- 如果超时或服务器报错后缓存中没有匹配的流程，SDK 可以向 Adapty 备用服务器请求该流程。
+- 如果两者均不可用，SDK 则会检查应用内的备用文件。
 
-:::important
-备用服务器和备用文件仅服务于 **All Users** 目标受众，忽略所有市场细分。如果你按平台拆分目标受众，请在 All Users 流程中使用同时包含 App Store 和 Google Play ID 的产品。否则，备用流程将没有适用于其他商店用户的产品。
-:::
+从 Adapty SDK 4.9.0 开始，SDK 会优先从缓存中查找与用户当前市场细分匹配的流程。[iOS 会跳过来自上一个市场细分的版位数据](ios-optimize-paywall-fetching#preload-placements)。[Android 在所有其他来源都失败时，可能会返回为同一用户画像的上一个市场细分缓存的流程](android-use-fallback-paywalls#how-the-sdk-selects-a-fallback)。
 
-Adapty 会自动生成这些备用文件。流程备用包与付费墙共享——每个平台一个 JSON 文件，同时包含两者的备用变体。SDK 会按需读取对应的部分。
+当 SDK 请求[跨版位 A/B 测试](#crossplacement-ab-tests)中分配的实验变体时，会通过 ID 查找该实验变体。SDK 可以返回已分配实验变体的缓存副本，无需向服务器发起请求。
 
 :::important
-流程备用方案包含在 **Adapty SDK 4.0+** 版本中。如果在下载对话框中选择了更早的 SDK 版本，文件将只包含付费墙和用户引导的变体，不包含流程内容。在依赖流程备用方案之前，请确保你的应用使用的是支持流程的 SDK 版本。
+对于尚未分配实验变体的用户，备用服务器和备用文件会使用 **All users** 目标受众，并忽略市场细分。如果您按平台划分目标受众，请在 **All users** 流程中同时添加 App Store 和 Google Play 的产品 ID。否则，备用流程将无法为其他商店的用户提供任何产品。
 :::
+
+Adapty 会自动生成这些备用文件。流程备用包与付费墙共享——每个平台只有一个 JSON 文件，其中包含两者的备用变体。SDK 会读取其需要的对应部分。
+
+:::important
+流程备用功能需要 Adapty SDK 4.0.0 或更高版本。如果你在下载对话框中选择了更早的 SDK 版本，该文件将只包含付费墙和用户引导内容。要在应用中使用备用功能，请[下载适用于你的 SDK 版本的文件](#download-the-fallback-file)，并[将其添加到你的应用中](#after-the-download)。
+:::
+
+从 SDK 4.1.0 起，您可以在 [iOS](ios-optimize-paywall-fetching#preload-placements) 和 [Android](android-optimize-paywall-fetching#preload-placements) 上预加载流程，无需更新应用即可刷新设备缓存。预加载需要网络连接。如果设备在首次启动时处于离线状态，捆绑的备用文件可以提供 **All users** 流程。
 
 ## 开始之前 \{#before-you-start\}
 
@@ -106,11 +112,17 @@ adapty fallbacks get --app <app-id> --platform ios --sdk-version <sdk-version> -
 - [Kotlin Multiplatform](kmp-use-fallback-paywalls)
 - [Capacitor](capacitor-use-fallback-paywalls)
 
+## 跨版位 A/B 测试 \{#crossplacement-ab-tests\}
+
+当 `getFlow` 方法请求[跨版位 A/B 测试](ab-test-types#crossplacement-ab-test-limitations)中分配的实验变体时，SDK 无法从备用文件中替换常规的 **All users** 流程。如果设备缓存和 Adapty 都无法提供所分配的实验变体，`getFlow` 将返回错误。
+
+为避免出现空白屏幕，请保持当前屏幕可见。超时后，使用相同的版位 ID 重试 `getFlow`。如果设备离线，请等待重新连接后再操作。对于来自 Flow & Paywall Builder 的流程，请等待 `getFlowConfiguration` 加载完布局后再切换屏幕。在 Android 上，[请检查错误码和错误信息](android-use-fallback-paywalls#crossplacement-ab-tests)。
+
 ## 限制 \{#limitations\}
 
 备用流程是硬编码并本地存储的，因此不具备实时流程的完整动态能力：
 
-- **每个版位仅限一个目标受众。** 如果一个版位有多个[目标受众](audience)，备用文件只使用 **All users** 目标受众。
-- **不含实时 A/B 测试。** 如果 **All users** 目标受众正在运行 A/B 测试，文件会包含该测试的每个实验变体及其流量权重。SDK 会按权重将用户分配到各实验变体。如需在停止测试后更新备用文件，请重新下载该文件并将其加入新的应用版本发布。
-- **不含跨版位 A/B 测试。** 备用文件不包含任何[跨版位 A/B 测试](ab-test-types)，即便该测试运行在 **All users** 目标受众上也不例外。对于参与此类测试的版位，文件仅包含该版位的常规 **All users** 内容：即其流程或常规 A/B 测试。
-- **不支持远程更新。** 更新备用文件需要发布新的应用版本。如需在运行时通过远程配置进行更新，请改为通过实时流程推送。
+- **每个版位仅限一个目标受众。** 如果某个版位配置了多个[目标受众](audience)，备用文件中仅包含 **All users** 的变体内容。
+- **不含进行中的 A/B 测试。** 如果 **All users** 目标受众正在运行 A/B 测试，文件中会包含该测试的所有实验变体及其流量权重，SDK 将按权重将用户分配至各实验变体。如需在测试结束后更新备用文件，请重新下载该文件并在新版本应用中使用。
+- **不含跨版位 A/B 测试。** 备用文件不包含任何[跨版位 A/B 测试](ab-test-types)，即使该测试在 **All users** 目标受众上运行也不例外。对于参与此类测试的版位，文件仅包含该版位 **All users** 的常规内容：即其流程或常规 A/B 测试。
+- **不支持远程更新。** 更新备用文件需要发布新版本应用。如需在运行时进行更新（通常通过远程配置实现），请改为通过线上流程推送更新。

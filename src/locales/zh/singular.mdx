@@ -57,10 +57,12 @@ Singular 为 2026 年 7 月 15 日及之后创建的账户默认启用 Singular 
 
 如果您的 Singular 账户创建于 2026 年 7 月 15 日之前，且未启用 SDID，请跳过此步骤。Adapty 会将您的事件发送至 v1 Event API，无需修改任何应用代码。
 
-1. 激活 Adapty，然后启动 Singular SDK，并传入 SDID 回调：iOS 使用 `sdidReceivedHandler`，Android 使用 `SDIDAccessorHandler`，React Native 和 Flutter 使用 `sdidReceivedCallback`，Unity 使用 `SingularSdidAccessorHandler`。
-2. 等待 Singular 调用回调。SDID 是异步传递到你的应用的，在 Singular SDK 启动之后才会到达。Singular 会在每次启动时调用该回调，包括设备上已存储 SDID 的情况。
-3. 在回调内部，调用 `setIntegrationIdentifier()`，使用 `singular_sdid` 作为键，将 SDID 传递给 Adapty。目前没有任何 Adapty SDK 为该键提供预定义常量，因此请直接以字符串字面量的形式填写该键名。
-4. 仅在 `setIntegrationIdentifier()` 完成后再调用 `Adapty.identify()`。Adapty 在激活时会创建一个匿名用户画像，`identify()` 解析完成后才会切换到已识别的用户画像。如果在切换期间设置 SDID，该值可能会丢失。
+1. 激活 Adapty，然后启动 Singular SDK 并配置 SDID 回调：iOS 使用 `sdidReceivedHandler`，Android 使用 `SDIDAccessorHandler`，React Native 和 Flutter 使用 `sdidReceivedCallback`，Unity 使用 `SingularSdidAccessorHandler`。
+2. 等待 SDID 回调。Singular SDK 启动后，会在每次启动时异步调用该回调，即使设备已有 SDID 也不例外。如果 `Adapty.identify()` 正在进行中，请等待其成功后再将 SDID 传递给 Adapty。
+3. 在回调内部，使用 `setIntegrationIdentifier()` 方法并以 `singular_sdid` 为键，将 SDID 传递给 Adapty。Adapty 的任何 SDK 均未为该键预定义常量，请直接以字符串字面量形式写入该键名。
+4. 如果 `Adapty.identify()` 成功后 Adapty 用户画像 ID 发生变化，请再次传递 SDID。
+
+从 Adapty SDK 4.9.0 开始，`setIntegrationIdentifier` 在 SDK 将 SDID 加入当前用户画像的队列后即报告成功。SDK 会在后台将该 ID 发送至 Adapty，若遇网络错误则自动重试。
 
 <Tabs groupId="current-os" queryString>
 <TabItem value="swift" label="iOS (Swift)" default>
@@ -72,10 +74,10 @@ let config = SingularConfig(apiKey: "<SINGULAR_SDK_KEY>", andSecret: "<SINGULAR_
 config.sdidReceivedHandler = { sdid in
     Task {
         do {
+            // If sign-in is in progress, wait for Adapty.identify() to succeed first.
             try await Adapty.setIntegrationIdentifier(
                 AdaptyIntegrationIdentifier(key: "singular_sdid", value: sdid)
             )
-            // Call Adapty.identify() here, if your app identifies users
         } catch {
             // handle the error
         }
@@ -94,14 +96,13 @@ val config = SingularConfig("<SINGULAR_SDK_KEY>", "<SINGULAR_SDK_SECRET>")
         override fun didSetSdid(result: String) {}
 
         override fun sdidReceived(result: String) {
+            // If sign-in is in progress, wait for Adapty.identify() to succeed first.
             Adapty.setIntegrationIdentifier(
                 AdaptyIntegrationIdentifier(AdaptyIntegrationIdentifier.Key("singular_sdid"), result)
             ) { error ->
                 if (error != null) {
                     // handle the error
-                    return@setIntegrationIdentifier
                 }
-                // Call Adapty.identify() here, if your app identifies users
             }
         }
     })
@@ -120,14 +121,13 @@ SingularConfig config = new SingularConfig("<SINGULAR_SDK_KEY>", "<SINGULAR_SDK_
 
         @Override
         public void sdidReceived(String result) {
+            // If sign-in is in progress, wait for Adapty.identify() to succeed first.
             Adapty.setIntegrationIdentifier(
                 new AdaptyIntegrationIdentifier(new AdaptyIntegrationIdentifier.Key("singular_sdid"), result),
                 error -> {
                     if (error != null) {
                         // handle the error
-                        return;
                     }
-                    // Call Adapty.identify() here, if your app identifies users
                 }
             );
         }
@@ -318,9 +318,9 @@ Where:
 
 ## 故障排查 \{#troubleshooting\}
 
-### 事件失败，提示 `invalid api version: v1` \{#events-fail-with-invalid-api-version-v1\}
+### 事件因 `invalid api version: v1` 失败 \{#events-fail-with-invalid-api-version-v1\}
 
-您的 Singular 账户创建于 2026 年 7 月 15 日或之后，仅接受通过 v2 Event API 发送的事件。由于用户画像中没有 SDID，Adapty 将事件发送到了 v1。要解决此问题，请按照[将您的应用连接到 Singular](#connect-your-app-to-singular) 中的说明，从您的应用向 Adapty 传递 SDID。在没有调用 `setIntegrationIdentifier()` 的应用版本上的用户，在更新应用之前，其事件将持续失败。
+您的 Singular 账户创建于 2026 年 7 月 15 日或之后，仅接受通过 v2 Event API 发送的事件。由于用户画像中没有 SDID，Adapty 将事件发送到了 v1。要解决此问题，请按照[将您的应用连接到 Singular](#connect-your-app-to-singular) 中的说明，从您的应用向 Adapty 传递 SDID。Adapty 看板不会在用户画像上显示 SDID。未调用 `setIntegrationIdentifier()` 的应用版本的用户发送的事件将持续失败，直到这些用户更新应用。
 
 ### `access_level_updated` 在事件流中显示为已跳过 \{#access_level_updated-shows-as-skipped-in-the-event-feed\}
 

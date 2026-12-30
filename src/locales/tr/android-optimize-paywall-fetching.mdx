@@ -7,35 +7,39 @@ metadataTitle: "Flow ve Paywall Çekmeyi Optimize Etme | Android SDK | Adapty Do
 Android'de güvenilir bir flow veya paywall çekme işlemi üç şeyi sağlar: hızlı render, kitleye özel varyantı döndürme ve ağ yavaş olduğunda sorunsuz yedeklemeye geçme. Aşağıdaki kurallar, bunu başarmak için gereken zamanlama, önbellekleme ve yedek desenleri kapsar.
 
 :::tip
-Bu kurallar, `Adapty.activate()` ve `Adapty.identify()` işlevlerinin zaten tamamlandığını varsayar. Bkz. [Android SDK'da çağrı sırası](android-sdk-call-order).
+`Adapty.activate()` çağırdığınızı varsayıyoruz. `Adapty.identify()` çağırırsanız, bir placement almadan önce bunun başarıyla tamamlanmasını bekleyin. Bkz. [Android SDK'da çağrı sırası](android-sdk-call-order).
 :::
 
 ## Kurallar ve tuzaklar \{#rules-and-pitfalls\}
 
-| Bunu yap | Bunu yapma | Neden |
+| Bunu yapın | Bunu yapmayın | Neden |
 |---|---|---|
-| Göstermek üzere olduğunuz placement'ı getirin ya da [`preloadFlows`](#preload-placements) (SDK 4.1+) ile önbelleği ısıtın. | Başlangıçta kendi eşzamanlı `getFlow` çağrılarınızı kendiniz açın. | Elle yazılmış bir prefetch patlaması ana thread'i bloklar ve siyah ekrana neden olur. `preloadFlows` bunun için tasarlanmıştır ve batch'i sizin için eşzamanlı olarak çalıştırır. |
-| Attribution'ın çözümlenmesi için biraz zaman tanıdıktan sonra `getFlow` çağrısı yapın — örneğin `activate`'ten 1–2 saniye sonra veya `setOnProfileUpdatedListener` tetiklendikten sonra. | `getFlow`'u `Application.onCreate()` içinde çağırın. | Attribution henüz gelmemiştir. Flow varsayılan kitleye göre çözümlenir ve segment ile ASA kişiselleştirmesini sessizce atlar. |
-| Varsayılan `loadTimeout` değerini (5 saniye) koruyun ya da başka bir değer belirleyin ve her placement'ı kapsayan bir [yedek dosyası](fallback-flows) ekleyin. | `getFlow`'a hiçbir zaman tetiklenmeyen kadar büyük bir `loadTimeout` değeri geçirin. | Zaman aşımı hiç tetiklenmezse, bağlantısı kötü olan kullanıcılar ağ çözümlenene kadar boş ekran görür ya da uygulamayı kapatır. |
+| Göstermek üzere olduğunuz placement'ı getirin ya da [`preloadFlows`](#preload-placements) ile önbelleği önceden ısıtın (SDK 4.1+). | Başlangıçta kendi eşzamanlı `getFlow` çağrılarınızı kendiniz yönetin. | El yapımı bir prefetch patlaması ana thread'i bloke eder ve siyah ekrana yol açar. `preloadFlows` tam bu iş için tasarlanmıştır ve grubu sizin yerinize eşzamanlı olarak çalıştırır. |
+| Flow'unuz attribution'a bağlıysa, sağlayıcının nihai sonucunu aktivasyondan sonra gönderin. Kullanıcı giriş yapıyorsa önce `Adapty.identify()` başarıyla tamamlanana kadar bekleyin. | Kısa bir gecikmenin veya `onProfileReceived` callback'inin attribution'ı doğruladığını varsayın. | Android SDK 4.9.0 ve sonrasında, başarılı bir [`updateExternalAttribution` çağrısı](attribution-integration#manual-attribution) SDK'nın veriyi kuyruğa aldığı anlamına gelir. SDK, veriyi arka planda Adapty'e gönderir ve ağ hatalarında yeniden dener. Adapty veriyi işlemeden önce `getFlow` çağırırsanız, kullanıcı farklı bir kitle için hazırlanmış bir flow görebilir. |
+| Varsayılan 5 saniyelik `loadTimeout` değerini koruyun ya da başka bir değer ayarlayın ve **All users** kitlesi için bir [yedek dosya](fallback-flows) ekleyin. | `getFlow`'a hiç tetiklenmeyecek kadar büyük bir `loadTimeout` değeri geçin. | Zaman aşımı hiç tetiklenmezse, bağlantısı zayıf kullanıcılar ağ sorunu çözülene kadar boş ekran görür — ya da uygulamayı kapatır. |
 
 Özel paywall'lar ve ürünler hakkında daha fazla bilgi için `fetchPolicy` ve `loadTimeout` parametre referansına [Özel paywall'ları ve ürünleri çekme](fetch-paywalls-and-products-android) sayfasından, doğru placement'ı seçmek için ise [Placement'lar](placements) sayfasından ulaşabilirsiniz.
 
-## Placement'leri önceden yükle \{#preload-placements\}
+## Placement'ları Önceden Yükle \{#preload-placements\}
 
 :::info
-`preloadFlows` ve `preloadFlowsForDefaultAudience`, SDK sürüm 4.1'den itibaren kullanılabilir.
+`preloadFlows` ve `preloadFlowsForDefaultAudience` metodları Android SDK 4.1.0 veya sonrasını gerektirir.
 :::
 
-`preloadFlows`, flow JSON'ını önceden önbelleğe alır — her placement için bir istek gönderilir. Ardından her zamanki gibi kullanabilirsiniz: flow için `getFlow`, görünüm yapılandırması için `getFlowConfiguration`.
+Önceden yükleme işlemi bir ağ bağlantısı gerektirir. SDK, önbelleğe alınan flow JSON'ını uygulama güncellemesi olmadan yenileyebilir. **All users** flow'unu ilk açılışta çevrimdışı kullanılabilir kılmak için bir [yedek dosya indirin](fallback-flows#download-the-fallback-file) ve uygulamanızla birlikte paketleyin. Dosyayı güncellemek için uygulamanızın yeni bir sürümünü yayınlamanız gerekir.
 
-`fetchPolicy`, sonraki `getFlow` çağrısının hangi katmanı önce okuyacağını belirler; önbelleğe erişip erişemeyeceğini değil:
+`preloadFlows` metodu, flow JSON'ını önceden önbelleğe alır. SDK, her placement için ayrı ayrı istek gönderir. Adapty güncel olmayan bir segment ID'sini reddederse, SDK isteği yeni ID ile yeniden deneyebilir. Ön yüklemeden sonra, flow'u almak için `getFlow`'u çağırın. Flow & Paywall Builder'dan gelen bir layout içeren flow için, layout'u yüklemek amacıyla `getFlowConfiguration`'ı çağırın.
 
-- `ReturnCacheDataElseLoad` önce önceden yüklenmiş kopyayı okur ve yalnızca önbellekte hiçbir şey yoksa ağa gider. `ReturnCacheDataIfNotExpiredElseLoad(maxAgeMillis)` ise kopya `maxAgeMillis`'den daha yeni olduğu sürece aynı şeyi yapar.
-- Varsayılan olan `ReloadRevalidatingCacheData` önce ağa gider ve istek başarısız olduğunda ya da zaman aşımına uğradığında önceden yüklenmiş kopyaya düşer.
+`fetchPolicy` parametresi, `getFlow`'un cihaz önbelleğini okuma ve sunucuyla iletişim kurma sırasını belirler.
 
-Önceden yükleme her iki durumda da işe yarar, ancak farklı biçimlerde: önbellek öncelikli bir politika isteği tamamen ortadan kaldırırken, varsayılan politika isteği korur ve geri düşülecek sıcak bir kopya elde eder.
+- `ReturnCacheDataElseLoad` önce önceden yüklenmiş kopyayı okur; eşleşen bir önbellek kopyası yoksa flow'u sunucudan ister. `ReturnCacheDataIfNotExpiredElseLoad(maxAgeMillis)` ise eşleşen bir kopya yoksa veya kopya `maxAgeMillis` milisaniyeden eskiyse flow'u sunucudan ister.
+- Varsayılan olan `ReloadRevalidatingCacheData`, normalde flow'u önce sunucudan ister. İstek başarısız olursa veya zaman aşımına uğrarsa SDK, eşleşen önceden yüklenmiş bir kopyayı döndürebilir.
 
-Bunu, session'ın hangi placement'ları ihtiyaç duyacağını bildiğinizde ama henüz göstermek istemediğinizde kullanın — örneğin, `activate` ve `identify` çözümlendikten hemen sonra, kullanıcının henüz dokunmadığı bir düğmenin arkasındaki flow için.
+Android SDK 4.9.0 ve sonrasında, `getFlow` önbellek öncelikli politikayla bile flow'u yeniden talep edebilir. Profilin bir segmenti varsa ve atanmış bir varyant yoksa, SDK segmenti ve kullanıcının [Crossplacement A/B testleri](ab-test-types#crossplacement-ab-test-limitations) için uygunluğunu önbelleğe alınan değerlerle karşılaştırır. İkisinden herhangi biri farklıysa, SDK sunucuyla iletişime geçer.
+
+Crossplacement A/B testinde SDK, herhangi bir politika ile önbellekteki atanmış varyantı kullanıcıya döndürebilir. SDK atanmış varyantı yükleyemezse, [hatayı kontrol edin ve placement'ı yeniden deneyin](android-use-fallback-paywalls#crossplacement-ab-tests). Adapty Kontrol Paneli'nde **Test user** olarak işaretlenen profiller için SDK her zaman önce sunucuya bağlanır.
+
+Flow'ları önceden yüklemek için, oturumun hangi placement'lara ihtiyaç duyacağını bildiğinizde `preloadFlows` metodunu çağırın. Örneğin, SDK'yı etkinleştirdikten sonra kullanıcının henüz dokunmadığı bir düğmenin arkasındaki flow'u önceden yükleyebilirsiniz.
 
 <Tabs groupId="current-os" queryString>
 
@@ -47,11 +51,11 @@ Bunu, session'ın hangi placement'ları ihtiyaç duyacağını bildiğinizde ama
 
 Adapty.preloadFlows(listOf("onboarding", "main_paywall"), loadTimeout = 5.seconds) { error ->
     if (error != null) {
-        // en az bir placement önceden yüklenemedi
+        // at least one placement failed to preload
     }
 }
 
-// Kullanıcı paywalla ulaştığında:
+// Later, when the user reaches the paywall:
 Adapty.getFlow(
     "main_paywall",
     fetchPolicy = AdaptyPlacementFetchPolicy.ReturnCacheDataElseLoad,
@@ -87,26 +91,26 @@ Adapty.getFlow("main_paywall", AdaptyPlacementFetchPolicy.ReturnCacheDataElseLoa
 
 **Bilinmesi gereken davranışlar:**
 
-- Callback, her placement denendikten sonra tetiklenir ve placement başına düşen hataları birlikte raporlar. Bir placement'taki hata diğerlerini durdurmaz.
-- Bir placement zaman aşımına uğrarsa, sunucu hatası alırsa veya ağ hatasıyla karşılaşırsa SDK, o placement için yedek varyantlara geri döner. Diğer hatalar olduğu gibi raporlanır.
-- Ön yükleme yalnızca önbelleği ısıtır. İçerik döndürmez — içeriği görüntülemek için yine `getFlow` çağırmanız gerekir.
+- Callback yalnızca tüm placement'lar denenip tamamlandıktan sonra tetiklenir ve placement bazındaki hataları birlikte raporlar. Bir placement'taki hata diğerlerini durdurmaz.
+- Bir istek zaman aşımına uğrar ya da ağ veya sunucu hatası alırsa, SDK yedek sunucudan **All users** varyasyonunu ister. Bu istek de başarısız olursa, SDK hatayı `preloadErrors` özelliğinde raporlar.
+- Ön yükleme yalnızca cache'i hazırlar. İçerik döndürmez — görüntülemek için yine `getFlow` çağırmanız gerekir.
 
-### Bir preload neyi kapsar \{#what-a-preload-covers\}
+### Bir preload'ın kapsadığı şeyler \{#what-a-preload-covers\}
 
-Bir flow, ekrana katmanlar halinde ulaşır. Bir preload, tıpkı `getFlow`'un yaptığı gibi yalnızca ilk katmanı kapsar:
+Bir flow, ekrana katman katman ulaşır. Preload, `getFlow`'un yaptığı gibi yalnızca ilk katmanı kapsar:
 
-| Katman | Tarafından alınır | Preload ile hazırlanır |
+| Katman | Kim tarafından alınır | Preload ile ısıtılır mı |
 |---|---|---|
-| Flow JSON — seçilen varyant, ürün ID'leri ve remote config | `getFlow` | Evet |
+| Flow JSON — placement için varyantlar, ürün ID'leri ve remote config'ler | `getFlow` | Evet |
 | UI düzeni — ekranın yapısı, stili ve metni | `getFlowConfiguration` | Hayır |
-| Görseller; bir video öğesinin yerine geçen sabit kare dahil | `getFlowConfiguration`, arka planda | Hayır |
-| Video dosyaları | Ekran render edilirken ExoPlayer | Hayır. SDK, oynatılan videodan en fazla 50 MB önbelleğe alır |
+| Görseller (video öğesinin yerine geçen sabit kare dahil) | `getFlowConfiguration`, arka planda | Hayır |
+| Video dosyaları | ExoPlayer, ekran render edilirken | Hayır. SDK, oynatılan videodan en fazla 50 MB önbelleğe alır |
 
 `getFlowConfiguration`, düzeni üç yerde bu sırayla arar:
 
-1. SDK'nın disk önbelleği; bu önbellek uygulama yeniden başlatmalarından sonra da korunur.
-2. SDK 4.4 veya sonrası için [yedek dosyanız](android-use-fallback-paywalls); flow'u en son yayımladıktan sonra indirdiyseniz geçerlidir.
-3. Ağ üzerinden Adapty. Bu işlem, önceden yükleme yapılmış olsa bile bir gidiş-dönüş gerektirir. SDK bu isteği, her yayımlanmış flow sürümünü uygulamanın ilk gösterdiğinde ve SDK 4.6 ile sonrasında kullanıcı [başka bir yerel ayara geçtiğinde](android-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk) yapar. Ardından düzeni disk önbelleğine kaydeder.
+1. SDK'nın disk önbelleği; bu önbellek uygulama yeniden başlatmalarında korunur.
+2. Eşleşen layout'u içeriyorsa [yedek dosyanız](android-use-fallback-paywalls). Android SDK 4.1.0 ile birlikte SDK, layout'ları bu dosyadan okuyabilir. Flow'u yayımladıktan sonra [SDK sürümünüz için dosyayı indirin](fallback-flows#download-the-fallback-file).
+3. Ağ üzerinden Adapty. Bu, ön yükleme sonrasında bile bir gidiş-dönüş gerektirir. SDK bu isteği, uygulamanın flow'un yayımlanmış her yeni sürümünü ilk gösterdiğinde ve SDK 4.6 ile sonrasında kullanıcı [başka bir yerel ayara geçtiğinde](android-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk) yapar. Ardından layout'u disk önbelleğine kaydeder.
 
 SDK düzeni aldıktan sonra görüntüleri bağımsız olarak önbelleğe almaya başlar: ekranı bekletmez ve tamamlandığında bildiren bir geri çağırma veya hata yoktur.
 
@@ -130,11 +134,15 @@ Adapty.preloadFlows(listOf("onboarding", "main_paywall")) { error ->
 
 ### Kitle segmentasyonunu atla \{#skip-audience-segmentation\}
 
-Kitle segmentasyonunu hiç beklemeden önbelleği ısıtmak için varsayılan kitle varyantını kullanın. `loadTimeout` almaz:
+**Tüm kullanıcılar** için kitle hedeflemesi olmadan flow'ları önceden yüklemek için `preloadFlowsForDefaultAudience` metodunu çağırın. SDK, flow JSON'unu Adapty'den cihaz önbelleğine indirir. Uygulamanıza eklediğiniz [yedek dosya](fallback-flows) değişmeden kalır. Bu metod herhangi bir `loadTimeout` parametresi almaz. Bir kullanıcının Crossplacement A/B testindeki atanmış varyantını önceden yüklemek için `preloadFlows` çağırın.
 
 ```kotlin showLineNumbers
 Adapty.preloadFlowsForDefaultAudience(listOf("main_paywall")) { error -> }
 ```
+
+Android SDK 4.9.0 ve sonrasında SDK, **All users** varyantlarını ayrı olarak önbelleğe alır. Bu önbelleği öncelikle okumak için `getFlowForDefaultAudience` işlevini önbellek öncelikli bir politikayla çağırın.
+
+Önbellekte yalnızca **All users** varyantı varsa `getFlow`, sunucudan hedeflenmiş bir flow ister. Bu istek başarısız olursa SDK, [önbelleğe alınmış **All users** varyantını](android-use-fallback-paywalls#how-the-sdk-selects-a-fallback) döndürebilir.
 
 ## İlk ekran medyasını uygulama paketinden gösterme \{#show-first-screen-media-from-the-app-bundle\}
 
@@ -179,9 +187,9 @@ Paketlemediğiniz medya da hemen görünür: görünüm yapılandırması, bir v
 
 Sürekli zayıf bağlantının yaşandığı pazarlar için (kırsal alanlar, toplu taşıma, yönlendirme sorunlarından etkilenen bölgeler):
 
-- Her fetch işleminde (ilk hariç) `fetchPolicy` değerini `AdaptyPlacementFetchPolicy.ReturnCacheDataElseLoad` olarak ayarlayın.
-- Uygulamanıza bir [yedek dosya](fallback-flows) ekleyin. Bu dosya tüm placement'ları kapsar.
-- `loadTimeout` değerini hız ve hedefleme arasında dengeleyin. Daha kısa bir timeout ile kullanıcılar yedek içeriği daha erken görür. Yedek yalnızca **All Users** kitlesine hizmet eder ve segment'ları yoksayar. Daha uzun bir timeout ile hedeflenen flow'un yüklenmesi için daha fazla zaman olur.
-- Flow'un daha hızlı yüklenmesi için [flow'u hafif tutun](flow-size).
-- SDK 4.6 veya sonraki bir sürüme güncelleyin. Bu sürüm yalnızca varsayılan dilde ve [`preferredLocales`](android-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk) ile eşleşen ilk dilde layout'u indirir.
-- Flow gösterimini `getProfile`'a bağlamayın. `getFlow`'u bağımsız olarak çağırın; böylece yavaş bir profil yüklenmesi kullanıcı arayüzünü engellemez.
+- Her fetch işleminde, ilk hariç, `fetchPolicy` değerini `AdaptyPlacementFetchPolicy.ReturnCacheDataElseLoad` olarak ayarlayın.
+- Uygulamanıza bir [yedek dosya](fallback-flows) ekleyin. Bu dosya, her placement için **All users** flow'unu içerir ve [Crossplacement A/B testlerini dışarıda bırakır](fallback-flows#crossplacement-ab-tests).
+- `loadTimeout` değerini hız ve hedefleme arasında dengeleyin. Daha kısa bir timeout, sunucuya hedeflenmiş bir flow döndürmesi için daha az zaman tanır. Minimum süre 1 saniyedir. İstek zaman aşımına uğrarsa, SDK [önbelleğe alınmış bir varyant veya yedek](android-use-fallback-paywalls#how-the-sdk-selects-a-fallback) döndürebilir. **All users** varyantı, segment ve attribution bilgilerini yok sayar.
+- Flow'u hafif tutun](flow-size), böylece layout daha hızlı indirilir.
+- SDK 4.6 veya sonraki bir sürüme güncelleyin. Bu sürüm yalnızca varsayılan dildeki ve [`preferredLocales`](android-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk) ile eşleşen ilk dildeki layout'u indirir.
+- Flow gösterimini `getProfile` çağrısına bağlamayın. `getFlow` çağrısını bağımsız olarak yapın; böylece yavaş bir profil yüklemesi arayüzü engellemez.

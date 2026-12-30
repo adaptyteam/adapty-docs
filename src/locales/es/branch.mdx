@@ -48,15 +48,15 @@ Debajo de las credenciales, encontrarás tres grupos de eventos que puedes envia
 
 En **How the revenue data should be send**, selecciona **Gross revenue**, **Proceeds after store commission** o **Proceeds after store commission and taxes**. Para reportar los ingresos en la moneda en la que pagó el usuario, en lugar de en USD, marca la casilla **Report in the user's currency**.
 
-<ZoomImage id="integrations-branch-events.webp" width="600px" alt="Tarjeta de eventos de la integración de Branch con los grupos de eventos y los nombres que envía Adapty" />
+<ZoomImage id="integrations-branch-events.webp" width="600px" alt="Tarjeta de eventos de la integración con Branch con grupos de eventos y los nombres que envía Adapty" />
 
-Recomendamos usar los nombres de eventos predeterminados que ofrece Adapty. Pero puedes cambiarlos según tus necesidades.
+Recomendamos usar los nombres de eventos predeterminados que proporciona Adapty, aunque puedes cambiarlos según tus necesidades.
 
-Adapty enviará los eventos de suscripción a Branch mediante una integración servidor a servidor, lo que te permitirá ver todos los eventos de suscripción en tu dashboard de Branch y vincularlos a tus campañas de adquisición.
+Adapty envía los eventos de suscripción que selecciones directamente a Branch. En el dashboard de Branch, puedes vincular estos eventos a tus campañas de adquisición.
 
-### Conecta tu aplicación a Branch \{#connect-your-app-to-branch\}
+### Conecta tu app a Branch
 
-1. Llama al método `.setIntegrationIdentifier()` del SDK para inicializar la conexión. Puedes pasar tu Branch Identity ID al parámetro `customerUserId`.
+**Cuando el usuario inicia sesión**, pasa el ID de usuario de tu app al método `setIdentity()` de Branch. Usa un ID que no contenga información personal. Si el ID que pasas a `setIdentity()` es diferente del [customer user ID](identifying-users) en el perfil de Adapty, pasa también ese valor al método `setIntegrationIdentifier()`. Cuando el usuario cierre sesión, llama a `logout()` de Branch para limpiar la identidad.
 
   <SdkIntegrationNote />
 
@@ -64,8 +64,9 @@ Adapty enviará los eventos de suscripción a Branch mediante una integración s
   <TabItem value="swift" label="iOS (Swift)" default>
 
   ```swift showLineNumbers
+  Branch.getInstance().setIdentity("YOUR_USER_ID")
   do {
-      try await Adapty.setIntegrationIdentifier(.branchId(<BRANCH_IDENTITY_ID>))
+      try await Adapty.setIntegrationIdentifier(.branchId("YOUR_USER_ID"))
   } catch {
       // handle the error
   }
@@ -74,20 +75,13 @@ Adapty enviará los eventos de suscripción a Branch mediante una integración s
   <TabItem value="kotlin" label="Android (Kotlin)" default>
 
   ```kotlin showLineNumbers
-  // login and update attribution and identifier
-  Branch.getAutoInstance(this)
-      .setIdentity("YOUR_USER_ID") { referringParams, error ->
-          referringParams?.let { data ->
-              Adapty.updateExternalAttribution(data.toString(), AdaptyExternalAttributionProvider.BRANCH) { error ->
-                  if (error != null) {
-                      //handle the error
-                  }
-              }
-          }
+  val userId = "YOUR_USER_ID"
+  Branch.getInstance().setIdentity(userId)
+  Adapty.setIntegrationIdentifier(AdaptyIntegrationIdentifier.branchId(userId)) { error ->
+      if (error != null) {
+          // handle the error
       }
-
-  // logout
-  Branch.getAutoInstance(context).logout()
+  }
   ```
   </TabItem>
   <TabItem value="flutter" label="Flutter" default>
@@ -99,7 +93,7 @@ Adapty enviará los eventos de suscripción a Branch mediante una integración s
   try {
       await Adapty().setIntegrationIdentifier(
           key: "branch_id",
-          value: <BRANCH_IDENTITY_ID>,
+          value: "YOUR_USER_ID",
       );
   } on AdaptyError catch (adaptyError) {
       // handle the error
@@ -124,28 +118,37 @@ Adapty enviará los eventos de suscripción a Branch mediante una integración s
   </TabItem>
   </Tabs>
 
-2. Usa el método `.updateExternalAttribution()` (llamado `.updateAttribution()` antes de la versión 4.1 del SDK) para guardar los datos de atribución. Si no especificaste el ID de usuario de Branch en el paso anterior, pásalo al parámetro `networkUserId` aquí.
+**Cuando Branch inicia una sesión**, pasa los datos de atribución de su callback al método `updateExternalAttribution()` (`updateAttribution()` en versiones anteriores al SDK 4.1 de Adapty). Si Branch devuelve los datos antes de que finalice la activación de Adapty, guárdalos hasta que la activación se complete correctamente. Si `Adapty.identify()` está en curso, espera a que finalice. Para usuarios anónimos, envía la atribución sin esperar al inicio de sesión. Adapty tiene límites para [reemplazar la atribución guardada](attribution-integration#select-a-single-attribution-source).
 
   <Tabs groupId="current-os" queryString>
   <TabItem value="swift" label="iOS (Swift)" default>
 
   ```swift showLineNumbers
-  class YourBranchImplementation {
-      func initializeBranch() {
-          // Pass the attribution you receive from the initializing method of Branch iOS SDK to Adapty.
-          Branch.getInstance().initSession(launchOptions: launchOptions) { (data, error) in
-              if let data {
-                  Adapty.updateExternalAttribution(data, provider: .branch)
-              }
-          }
+  // In the app delegate, pass the launch options from didFinishLaunchingWithOptions to initSession.
+  Branch.getInstance().initSession(launchOptions: launchOptions) { data, error in
+      if let data {
+          Adapty.updateExternalAttribution(data, provider: .branch)
       }
   }
   ```
   </TabItem>
   <TabItem value="kotlin" label="Android (Kotlin)" default>
 
+  En el `onStart()` de tu actividad, pasa los datos de atribución del callback de [sesión de Branch](https://help.branch.io/developer-hub/android-basic-integration).
+
   ```kotlin showLineNumbers
-  //everything is in the above snippet for Android
+  Branch.sessionBuilder(this).withCallback { referringParams, error ->
+      if (error == null && referringParams != null) {
+          Adapty.updateExternalAttribution(
+              referringParams.toString(),
+              AdaptyExternalAttributionProvider.BRANCH
+          ) { adaptyError ->
+              if (adaptyError != null) {
+                  // handle the error
+              }
+          }
+      }
+  }.withData(intent.data).init()
   ```
   </TabItem>
   <TabItem value="flutter" label="Flutter (Dart)" default>
@@ -235,23 +238,23 @@ Adapty envía los eventos seleccionados a Branch según la configuración en la 
 
 Donde:
 
-| Parámetro                      | Tipo   | Descripción                                                                                                                      |
-|:-------------------------------|:-------|:---------------------------------------------------------------------------------------------------------------------------------|
-| `branch_key`                   | String | Tu Branch Key.                                                                                                                   |
-| `name`                         | String | El nombre del evento de Branch (mapeado desde el evento de Adapty, p. ej., "PURCHASE").                                          |
-| `user_data`                    | Object | Información del usuario.                                                                                                         |
-| `user_data.os`                 | String | "Android" o "iOS".                                                                                                               |
-| `user_data.developer_identity` | String | El Customer User ID del usuario.                                                                                                 |
-| `user_data.country`            | String | Código de país basado en la IP del usuario.                                                                                      |
-| `user_data.ip`                 | String | Dirección IP del usuario.                                                                                                        |
-| `user_data.idfa`               | String | **Solo iOS**. ID para Advertisers.                                                                                               |
-| `user_data.idfv`               | String | **Solo iOS**. ID para Vendors.                                                                                                   |
-| `user_data.aaid`               | String | **Solo Android**. Google Advertising ID.                                                                                         |
-| `event_data`                   | Object | Métricas estándar del evento (solo presente para PURCHASE y eventos similares).                                                  |
-| `event_data.transaction_id`    | String | ID de transacción del store.                                                                                                     |
+| Parámetro                      | Tipo   | Descripción                                                                                                             |
+|:-------------------------------|:-------|:------------------------------------------------------------------------------------------------------------------------|
+| `branch_key`                   | String | Tu Branch Key.                                                                                                        |
+| `name`                         | String | El nombre del evento de Branch (mapeado desde el evento de Adapty, p. ej., "PURCHASE").                                                     |
+| `user_data`                    | Object | Información del usuario.                                                                                                       |
+| `user_data.os`                 | String | "Android" o "iOS".                                                                                                     |
+| `user_data.developer_identity` | String | El ID que pasas tanto a `setIdentity()` de Branch como a `setIntegrationIdentifier()` de Adapty. Si el perfil no tiene un ID de Branch, Adapty envía el customer user ID o, si ese ID no está disponible, el ID de perfil de Adapty. |
+| `user_data.country`            | String | Código de país basado en la IP del usuario.                                                                                        |
+| `user_data.ip`                 | String | Dirección IP del usuario.                                                                                                      |
+| `user_data.idfa`               | String | **Solo iOS**. ID for Advertisers.                                                                                       |
+| `user_data.idfv`               | String | **Solo iOS**. ID for Vendors.                                                                                           |
+| `user_data.aaid`               | String | **Solo Android**. Google Advertising ID.                                                                                |
+| `event_data`                   | Object | Métricas estándar del evento (solo está presente para PURCHASE y eventos similares).                                                  |
+| `event_data.transaction_id`    | String | ID de transacción del store.                                                                                                   |
 | `event_data.revenue`           | Float  | Importe de los ingresos.                                                                                                         |
-| `event_data.currency`          | String | Código de moneda (p. ej., "USD").                                                                                                |
-| `custom_data`                  | Object | Atributos detallados del evento (contiene todos los [campos del evento](webhook-event-types-and-fields#for-most-event-types) disponibles). |
+| `event_data.currency`          | String | Código de moneda (p. ej., "USD").                                                                                            |
+| `custom_data`                  | Object | Atributos detallados del evento (contiene todos los [campos de evento](webhook-event-types-and-fields#for-most-event-types) disponibles). |
 
 ## Solución de problemas \{#troubleshooting\}
 

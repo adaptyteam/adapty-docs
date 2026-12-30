@@ -1,47 +1,49 @@
 ---
 title: "Thứ tự gọi trong Android SDK"
-description: "Tránh mất quyền truy cập premium, thiếu attribution, và lỗi ADAPTY_NOT_INITIALIZED gián đoạn bằng cách gọi các phương thức Adapty SDK theo đúng thứ tự."
-metadataTitle: "Thứ Tự Gọi Android SDK | Tài liệu Adapty"
+description: "Tránh mất quyền truy cập premium, thiếu attribution, và lỗi ADAPTY_NOT_INITIALIZED không ổn định bằng cách gọi các phương thức Adapty SDK theo đúng thứ tự."
+metadataTitle: "Thứ tự gọi Android SDK | Tài liệu Adapty"
 ---
 
-`Adapty.activate()` phải hoàn thành trước khi bạn gọi bất kỳ phương thức nào khác của Adapty SDK. Cho đến khi hoàn tất, SDK chưa có trạng thái. Bất kỳ lệnh gọi nào được thực hiện trước hoặc song song với `activate()` đều thất bại với lỗi [`ADAPTY_NOT_INITIALIZED`](android-sdk-error-handling).
+Gọi `Adapty.activate()` khi khởi động ứng dụng. Chờ `activate()` hoàn tất trước khi gọi các phương thức như `identify()` hoặc `getFlow()`. Nếu SDK chưa được khởi tạo, các lời gọi này sẽ thất bại với lỗi [`ADAPTY_NOT_INITIALIZED`](android-sdk-error-handling).
 
-Nếu ứng dụng của bạn xác thực người dùng và bạn thu thập customer user ID sau khi khởi chạy, hãy gọi `Adapty.identify()` vào thời điểm đó. Không gọi các phương thức liên quan đến hành động người dùng cho đến khi callback hoàn thành của `identify` được kích hoạt. Các lệnh gọi chạy đua với nó sẽ trả về lỗi trong callback, hoặc sẽ tác động lên hồ sơ người dùng ẩn danh được tạo khi kích hoạt. Khi điều này xảy ra, attribution, MMP ID như `appsflyer_id`, và quyền sở hữu lượt cài đặt không phải lúc nào cũng được chuyển sang hồ sơ người dùng đã xác định. Nếu ứng dụng của bạn không xác thực người dùng, bỏ qua `identify` và tiếp tục làm việc với hồ sơ người dùng ẩn danh.
+Nếu người dùng đăng nhập sau khi khởi chạy ứng dụng, hãy truyền customer user ID vào `Adapty.identify()`. Hãy chờ callback của `identify()` báo thành công trước khi thực hiện các lệnh gọi cho người dùng đã đăng nhập. Một lệnh gọi trong quá trình đăng nhập có thể ảnh hưởng đến hồ sơ người dùng ẩn danh hoặc thất bại với [`PROFILE_WAS_CHANGED`](android-sdk-error-handling). Nếu ứng dụng của bạn không xác định người dùng, hãy bỏ qua `identify()`.
 
-Các SDK MMP và analytics (AppsFlyer, Adjust, Branch, PostHog) tuân theo quy tắc tương tự. Khởi tạo chúng trước và chờ callback UID của chúng trước khi gọi `Adapty.activate`. Nếu không, MMP ID sẽ được gán vào một hồ sơ người dùng ẩn danh tồn tại trong thời gian ngắn và không phải lúc nào cũng được chuyển sang hồ sơ người dùng đã xác định. Để biết chi tiết về AppsFlyer, xem [AppsFlyer](appsflyer).
+Bạn có thể kích hoạt Adapty trong khi chờ đối tác đo lường di động (MMP) hoặc analytics SDK cung cấp ID tích hợp. Nếu tích hợp của bạn cần ID cho người dùng ẩn danh, hãy truyền ID đó sau khi kích hoạt mà không cần chờ đăng nhập. Để xem ví dụ, hãy tham khảo [AppsFlyer](appsflyer#configure-your-app-code).
 
 ## Thứ tự đúng \{#the-correct-order\}
 
-Con đường thực hiện phụ thuộc vào hai yếu tố: khi nào bạn biết customer user ID, và liệu bạn có sử dụng SDK MMP hoặc analytics hay không.
+Kích hoạt Adapty khi khởi chạy. Làm theo hướng dẫn tích hợp của bạn về thời điểm khởi động SDK của nhà cung cấp và có cần truyền ID tích hợp hay không. Bạn không cần chờ ID tích hợp để gọi `identify()`.
 
-- **Bước 2 và 5**: Bắt buộc với mọi ứng dụng. Kích hoạt SDK, sau đó gọi các phương thức SDK.
-- **Bước 1 và 3**: Chỉ cần thiết nếu bạn tích hợp SDK MMP hoặc analytics (AppsFlyer, Adjust, Branch, PostHog).
-- **Bước 4**: Chỉ cần thiết nếu ứng dụng của bạn xác thực người dùng và thu thập customer user ID sau khi khởi chạy.
+| Thời điểm | Gọi | Ghi chú |
+|---|---|---|
+| Khi khởi động, nếu bạn đã biết customer user ID | `Adapty.activate(context, AdaptyConfig.Builder("KEY").withCustomerUserId(...).build())` | SDK khởi động với hồ sơ người dùng đã được xác định. |
+| Khi khởi động, nếu bạn chưa có customer user ID | `Adapty.activate(context, AdaptyConfig.Builder("KEY").build())` không có `customerUserId` | SDK khởi động với hồ sơ người dùng ẩn danh. |
+| Trước hoặc sau khi kích hoạt Adapty, tùy theo yêu cầu của tích hợp | Khởi tạo MMP hoặc analytics SDK của bạn. | Ví dụ: khởi động [Singular SDK](singular#connect-your-app-to-singular) sau khi bạn kích hoạt Adapty. |
+| Sau khi kích hoạt, khi nhà cung cấp cấp hoặc thay đổi integration ID | `Adapty.setIntegrationIdentifier(AdaptyIntegrationIdentifier.appsflyerId(uid)) { error -> ... }` | Nếu `identify()` đang chạy, hãy chờ nó hoàn thành. Để đặt nhiều ID trong một lần gọi, truyền vào danh sách các identifier. |
+| Khi người dùng đăng nhập sau khi khởi động | `Adapty.identify("YOUR_USER_ID") { error -> ... }` | Nếu Adapty chuyển đổi hồ sơ người dùng, hãy gọi lại `setIntegrationIdentifier()` cho mỗi integration ID hiện tại sau khi `identify()` hoàn thành. |
+| Sau khi kích hoạt | Ví dụ: `getFlow`, `getPaywallProducts`, `restorePurchases`, `makePurchase`, `updateExternalAttribution`, `updateProfile` | Nếu `identify()` đang chạy, hãy chờ nó hoàn thành. Gửi attribution ngay khi nhà cung cấp của bạn trả về kết quả cuối cùng. |
 
-Nếu bạn đã có customer user ID khi khởi chạy ứng dụng, hãy truyền nó vào `AdaptyConfig.Builder` trước khi gọi `activate()` (bước 2a). Con đường này không bao giờ tạo hồ sơ người dùng ẩn danh, vì vậy bước 4 là không cần thiết.
+Trong Adapty Android SDK 4.9.0 trở lên, `setIntegrationIdentifier` và `updateExternalAttribution` báo thành công khi SDK đã xếp dữ liệu vào hàng chờ cho hồ sơ người dùng hiện tại. Cả hai lệnh gọi đều không chờ Adapty xác nhận đã nhận dữ liệu.
 
-| Bước | Lệnh gọi                                                                                                          | Thời điểm                                                                                   | Ghi chú                                                                                          |
-|------|---------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------|
-| 1    | Khởi tạo MMP hoặc analytics SDK của bạn (AppsFlyer, Adjust, PostHog, Branch)                                     | Khi khởi động ứng dụng, thực hiện đầu tiên                                                      | Chờ callback UID của MMP, ví dụ `getAppsFlyerUID`.                                |
-| 2a   | `Adapty.activate(context, AdaptyConfig.Builder("KEY").withCustomerUserId(...).build())`                       | Khi khởi động ứng dụng, sau bước 1, nếu bạn đã có customer user ID                             | Được khuyến nghị. Sẽ không có hồ sơ người dùng ẩn danh nào được tạo.                                             |
-| 2b   | `Adapty.activate(context, AdaptyConfig.Builder("KEY").build())` không có `customerUserId`                      | Khi khởi động ứng dụng, sau bước 1, nếu bạn chưa có customer user ID (hoặc không thu thập) | Adapty sẽ tạo một hồ sơ người dùng ẩn danh.                                                           |
-| 3    | `Adapty.setIntegrationIdentifier(AdaptyIntegrationIdentifier.appsflyerId(uid)) { error -> ... }`               | Sau bước 2, trước bất kỳ lệnh gọi nào do người dùng thực hiện                                              | Bắt buộc để MMP ID được gán vào đúng hồ sơ người dùng. Truyền danh sách identifier để thiết lập nhiều MMP trong một lần gọi. |
-| 4    | `Adapty.identify("YOUR_USER_ID") { error -> ... }`                                                            | Sau bước 3 (hoặc bước 2 nếu không dùng MMP), trước bước 5 — chỉ trên đường dẫn 2b có xác thực | Sử dụng completion callback. Các lệnh gọi đồng thời trong quá trình `identify` có thể bị gán vào hồ sơ người dùng ẩn danh. |
-| 5    | `getPaywall`, `getPaywallProducts`, `restorePurchases`, `makePurchase`, `updateExternalAttribution`, `updateProfile`  | Sau bước 4 nếu bạn gọi `identify`; ngược lại sau bước 3 (hoặc bước 2 nếu không dùng MMP)      | Các lệnh gọi này cần một hồ sơ người dùng ổn định.                                                             |
+SDK gửi dữ liệu đến Adapty trong nền với mức độ ưu tiên cao. Adapty vẫn có thể nhận được một giao dịch mua trước khi nhận được ID hoặc dữ liệu attribution.
+
+Sau khi SDK đã đồng bộ hồ sơ người dùng, nó có thể xếp dữ liệu vào hàng chờ khi offline. Nếu có lỗi mạng ngăn việc gửi, SDK sẽ tự động thử lại, kể cả sau khi khởi động lại ứng dụng. Cả hai phương thức đều không báo cáo kết quả gửi riêng biệt.
+
+Nếu `identify()` liên kết một customer user ID mới với hồ sơ người dùng ẩn danh, dữ liệu đang chờ xử lý sẽ được giữ nguyên trên hồ sơ người dùng đó. Nếu customer user ID thuộc về một hồ sơ người dùng khác, SDK sẽ chuyển sang hồ sơ người dùng đó. Dữ liệu đang chờ xử lý vẫn ở lại với hồ sơ người dùng ban đầu. Để kiểm tra xem Adapty có chuyển hồ sơ người dùng hay không, hãy so sánh `AdaptyProfile.profileId` trước và sau khi gọi `identify()`.
 
 :::important
-Bỏ qua các bước này sẽ dẫn đến mất quyền truy cập premium cho người dùng quay lại, thiếu `appsflyer_id` trên hồ sơ người dùng, và paywall được trả về cho sai đối tượng.
+Nếu ứng dụng của bạn kiểm tra quyền truy cập hoặc lấy flow cho sai hồ sơ người dùng, những người dùng quay lại có thể mất quyền truy cập premium hoặc thấy paywall dành cho đối tượng khác. Nếu bạn chỉ truyền AppsFlyer ID (`appsflyer_id`) cho hồ sơ người dùng ẩn danh, hồ sơ người dùng đã đăng nhập có thể thiếu ID đó.
 :::
 
 ## Lấy placement ngay sau `updateProfile` \{#fetching-a-placement-right-after-updateprofile\}
 
-Nếu bạn gọi `updateProfile` để thiết lập các thuộc tính tùy chỉnh rồi ngay sau đó lấy placement (`getPaywall`) trong cùng một phiên, hãy await `updateProfile` trước khi thực hiện lệnh fetch. Nếu gọi cả hai cùng lúc, SDK có thể tính hash phân khúc của placement từ các thuộc tính chưa được cập nhật xong, dẫn đến phải thực hiện thêm một vòng retry trước khi lệnh fetch hoàn tất. Xem [Xử lý lỗi trong Android SDK](android-sdk-error-handling) nếu bản thân lần retry đó cũng thất bại.
+Nếu bạn đặt thuộc tính tùy chỉnh bằng `updateProfile`, hãy chờ callback báo thành công trước khi lấy placement bằng `getFlow`. Nếu hai lệnh gọi chồng lên nhau, `getFlow` có thể gửi ID phân khúc cũ của người dùng. Nếu Adapty từ chối ID đó, SDK [thử lại yêu cầu](android-sdk-error-handling#slow-fetches-right-after-updateprofile) chỉ khi hồ sơ người dùng có ID phân khúc khác.
 
-## Cài đặt Web2app và web-funnel \{#web2app-and-web-funnel-installs\}
+## Cài đặt qua web2app và web-funnel \{#web2app-and-web-funnel-installs\}
 
-Nếu người dùng mua trên web checkout (Stripe, Paddle) và sau đó cài đặt ứng dụng native, lần `activate()` đầu tiên trên thiết bị sẽ tạo một hồ sơ người dùng ẩn danh mới. Hồ sơ người dùng này không được liên kết với hồ sơ người dùng web. Nếu bạn có thể xác định customer user ID trước khi khởi chạy ứng dụng (từ luồng xác thực hoặc install referrer), hãy truyền nó vào `AdaptyConfig.Builder` trực tiếp. Nếu không, giao dịch mua trên web sẽ không hiển thị trên thiết bị cho đến khi bạn gọi `identify("YOUR_USER_ID")` và sau đó là `restorePurchases`.
+Nếu người dùng mua hàng trên web (Stripe hoặc Paddle), hãy truyền customer user ID từ trang checkout sang SDK khi khởi chạy. Nếu ID chỉ có sau đó, hãy gọi `identify("YOUR_USER_ID")` và chờ callback báo thành công trước khi kiểm tra quyền truy cập. Hồ sơ người dùng ẩn danh trên thiết bị mới sẽ không bao gồm các giao dịch mua từ hồ sơ người dùng web.
 
-Để biết metadata cần gửi kèm với mỗi web checkout, xem:
+Để biết metadata cần gửi kèm mỗi lần thanh toán trên web, xem:
 
 - [Stripe](stripe)
 - [Paddle](paddle)

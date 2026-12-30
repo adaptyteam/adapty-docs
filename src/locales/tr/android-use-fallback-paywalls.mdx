@@ -14,6 +14,7 @@ Yedek paywall'lar Android SDK v2.11 ve sonraki sürümlerde desteklenmektedir.
 
 1. Yedek yapılandırma dosyasını Android projenizin `assets` veya `res/raw` dizinine taşıyın.
 2. Hedef flow, paywall veya onboarding'i getirmeden **önce** `.setFallback` metodunu çağırın.
+
 <Tabs groupId="current-os" queryString>
 <TabItem value="kotlin" label="Kotlin" default>
 ```kotlin showLineNumbers
@@ -56,3 +57,29 @@ Parametreler:
 | Parametre    | Açıklama                                                  |
 | :----------- | :----------------------------------------------------------- |
 | **location** | Yedek yapılandırma dosyası için [FileLocation](https://android.adapty.io/adapty/com.adapty.utils/-file-location/-companion/) nesnesi |
+
+## SDK yedek seçimini nasıl yapar \{#how-the-sdk-selects-a-fallback\}
+
+Android SDK 4.9.0 ve sonrasında, `getFlow` ve `getOnboarding` metodları Adapty API'ye yapılan istek zaman aşımına uğrarsa veya ağ ya da sunucu hatasıyla başarısız olursa yedek arar. SDK, [Crossplacement A/B testleri için bir istisna](#crossplacement-ab-tests) dışında, aşağıdaki sırayla ilk eşleşmeyi döndürür.
+
+1. Kullanıcının mevcut segmenti için önbelleğe alınmış bir varyant; kullanıcının Crossplacement A/B testine uygunluğu değişmiş olsa bile.
+2. **All users** için önbelleğe alınmış bir varyant.
+3. Yedek sunucudan **All users** varyantı.
+4. Uygulamayla birlikte paketlediğiniz yedek dosyadan **All users** varyantı.
+5. SDK'nın aynı profil için önceki bir segmentte önbelleğe aldığı bir varyant.
+
+### Crossplacement A/B testleri \{#crossplacement-ab-tests\}
+
+Bir [Crossplacement A/B testinde](ab-test-types#crossplacement-ab-test-limitations), placement ID'sini her zamanki gibi `getFlow`'a geçirin. SDK, o placement için kullanıcıya atanan varyantı istediğinde yalnızca o varyantı döndürebilir.
+
+İstek zaman aşımına uğrarsa veya bir ağ ya da sunucu hatasıyla başarısız olursa, SDK atanan varyant ID'sini sırasıyla önbellekte, ardından yedek sunucuda, ardından da bundle'a eklenmiş dosyada arar. [Yedek dosyalar Crossplacement A/B testlerini kapsamaz](fallback-flows#limitations), dolayısıyla dosya atanan varyantı sağlayamaz.
+
+`getFlow` ilk placement için başarılı olduktan sonra, cihaz çevrimiçiyken testteki sonraki placement'lar için [`preloadFlows` metodunu](android-optimize-paywall-fetching#preload-placements) çağırın. `preloadFlowsForDefaultAudience` metodu yalnızca **All users** flow'unu ister.
+
+Boş ekranı önlemek için `getFlow` başarılı olana kadar mevcut ekranı görünür tutun. Flow & Paywall Builder'dan gelen bir flow için, ekranları değiştirmeden önce `getFlowConfiguration` metodunun düzeni yüklemesini bekleyin.
+
+`getFlow` `AdaptyResult.Error` döndürürse, hata kodunu `result.error.adaptyErrorCode` içinde ve mesajı `result.error.message` içinde okuyun.
+
+- **Bağlantı hatası**: Cihaz yeniden bağlandığında, aynı placement ID ile `getFlow` işlemini yeniden deneyin.
+- **Zaman aşımı**: Hata kodu `REQUEST_FAILED` ise ve mesajda `Request timed out` yazıyorsa, `loadTimeout` değerini artırın ve aynı placement için `getFlow` işlemini yeniden deneyin.
+- **Eksik varyant**: `BAD_REQUEST` hata mesajında `VARIATION_DOES_NOT_EXIST_ERROR` ifadesi geçiyorsa, uygulamanızdaki placement ID'yi Adapty Kontrol Paneli'ndeki ID ile karşılaştırın. Placement'ın teste ait olduğunu doğrulayın. Hata devam ederse [ayrıntılı günlük kaydını etkinleştirin](sdk-installation-android#logging) ve [günlükleri desteğe gönderin](android-sdk-error-handling#other-issues).

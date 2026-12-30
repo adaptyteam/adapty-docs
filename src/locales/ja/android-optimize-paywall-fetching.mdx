@@ -7,35 +7,39 @@ metadataTitle: "フローとペイウォールの取得を最適化する | Andr
 Android でフローやペイウォールを確実に取得するには、3つのことを実現する必要があります：高速なレンダリング、オーディエンスターゲットのバリアントの返却、そしてネットワークが遅い場合のグレースフルなフォールバック。以下のルールでは、それを実現するためのタイミング、キャッシュ、フォールバックパターンを説明します。
 
 :::tip
-これらのルールは、`Adapty.activate()` と `Adapty.identify()` がすでに完了していることを前提としています。[Android SDKの呼び出し順序](android-sdk-call-order)を参照してください。
+`Adapty.activate()` を呼び出していることを前提としています。`Adapty.identify()` を呼び出す場合は、成功してからプレースメントを取得してください。詳しくは [Android SDK の呼び出し順序](android-sdk-call-order) を参照してください。
 :::
 
 ## ルールと注意点 \{#rules-and-pitfalls\}
 
-| これをする | これをしない | 理由 |
+| 実行すること | 実行しないこと | 理由 |
 |---|---|---|
-| 表示しようとしているプレースメントを取得するか、[`preloadFlows`](#preload-placements)（SDK 4.1+）でキャッシュをウォームアップする。 | 起動時に独自の並行`getFlow`呼び出しをまとめて実行する。 | 手動で実装したプリフェッチのバーストはメインスレッドをブロックし、黒い画面を引き起こす。`preloadFlows`はこの用途のために設計されており、バッチを並行して実行する。 |
-| アトリビューションが解決される機会を得た後に`getFlow`を取得する。たとえば、`activate`の1〜2秒後、または`setOnProfileUpdatedListener`が発火した後。 | `Application.onCreate()`で`getFlow`を呼び出す。 | アトリビューションがまだ確定していない。フローはデフォルトのオーディエンスに対して解決され、セグメントやASAのパーソナライゼーションが暗黙的にスキップされる。 |
-| デフォルトの`loadTimeout`（5秒）をそのまま使うか別の値を設定し、すべてのプレースメントをカバーする[フォールバックファイル](fallback-flows)をバンドルする。 | `getFlow`に非常に大きな`loadTimeout`を渡して実質的に発火しないようにする。 | タイムアウトが発火しない場合、接続が不安定なユーザーはネットワークが解決されるまで空白の画面を見続けるか、アプリを閉じてしまう。 |
+| これから表示するプレースメントをフェッチするか、[`preloadFlows`](#preload-placements)（SDK 4.1+）でキャッシュをウォームアップする。 | 起動時に独自の並列 `getFlow` 呼び出しをまとめて実行する。 | 自前のプリフェッチバーストはメインスレッドをブロックしてブラックスクリーンを引き起こす。`preloadFlows` はこの用途向けに設計されており、バッチを並列で実行する。 |
+| フローがアトリビューションに依存する場合は、アクティベーション後にプロバイダーの最終結果を送信する。ユーザーがサインイン中の場合は、先に `Adapty.identify()` が成功するのを待つ。 | 短い遅延や `onProfileReceived` コールバックでアトリビューションが確定したと見なす。 | Android SDK 4.9.0 以降では、[`updateExternalAttribution` 呼び出し](attribution-integration#manual-attribution)が成功した場合、SDK がデータをキューに入れたことを意味する。SDK はバックグラウンドでデータを Adapty に送信し、ネットワークエラー時はリトライする。Adapty がデータを処理する前に `getFlow` を呼び出すと、ユーザーが別のオーディエンス向けのフローを見る可能性がある。 |
+| デフォルトの `loadTimeout`（5秒）を維持するか別の値を設定し、**All users** オーディエンス向けの[フォールバックファイル](fallback-flows)をバンドルする。 | タイムアウトが発火しないほど大きな `loadTimeout` を `getFlow` に渡す。 | タイムアウトが発火しない場合、接続状態の悪いユーザーはネットワークが解決するまで空白の画面を見続けるか、アプリを閉じてしまう。 |
 
 カスタムペイウォールとプロダクトの取得については [`fetchPolicy` および `loadTimeout` パラメータのリファレンス](fetch-paywalls-and-products-android)を、適切なプレースメントの選択については[プレースメント](placements)をご覧ください。
 
 ## プレースメントのプリロード \{#preload-placements\}
 
 :::info
-`preloadFlows` と `preloadFlowsForDefaultAudience` は SDK バージョン 4.1 以降で利用できます。
+`preloadFlows` および `preloadFlowsForDefaultAudience` メソッドは、Android SDK 4.1.0 以降が必要です。
 :::
 
-`preloadFlows` はフローの JSON を事前にキャッシュします（プレースメントごとに 1 リクエスト）。その後は通常通り使用できます。フローには `getFlow`、ビュー設定には `getFlowConfiguration` を使います。
+プリロードにはネットワーク接続が必要です。SDK はアプリのアップデートなしにキャッシュされたフロー JSON を更新できます。初回起動時にオフラインで **All users** フローを利用できるようにするには、[フォールバックファイルをダウンロード](fallback-flows#download-the-fallback-file)してアプリにバンドルしてください。ファイルを更新するには、アプリの新しいバージョンをリリースする必要があります。
 
-`fetchPolicy` は後続の `getFlow` がどのレイヤーを最初に読み込むかを決定するもので、キャッシュへのアクセス可否を制御するものではありません。
+`preloadFlows` メソッドは、フローの JSON を事前にキャッシュします。SDK は各プレースメントに対して個別にリクエストを送信します。Adapty が古いセグメント ID を拒否した場合、SDK は新しい ID でリクエストを再試行できます。プリロード後、`getFlow` を呼び出してフローを取得します。Flow & Paywall Builder のレイアウトを持つフローの場合は、`getFlowConfiguration` を呼び出してレイアウトを読み込みます。
 
-- `ReturnCacheDataElseLoad` はまずプリロード済みのコピーを読み込み、キャッシュに何もない場合のみネットワークにアクセスします。`ReturnCacheDataIfNotExpiredElseLoad(maxAgeMillis)` は、コピーが `maxAgeMillis` より新しい間は同様の動作をします。
-- デフォルトの `ReloadRevalidatingCacheData` はまずネットワークにアクセスし、リクエストが失敗またはタイムアウトした場合にプリロード済みのコピーにフォールバックします。
+`fetchPolicy` パラメータは、`getFlow` がデバイスキャッシュを読み取りサーバーに問い合わせる順序を設定します。
 
-プリロードはどちらの場合も効果がありますが、動作は異なります。キャッシュファーストポリシーではリクエスト自体がなくなり、デフォルトではリクエストは維持されつつ、フォールバック用のウォームコピーが確保されます。
+- `ReturnCacheDataElseLoad` はまずプリロードされたコピーを読み込み、キャッシュに一致するコピーがない場合はサーバーからフローをリクエストします。`ReturnCacheDataIfNotExpiredElseLoad(maxAgeMillis)` は、一致するコピーがない場合、またはコピーが `maxAgeMillis` ミリ秒より古い場合に、サーバーからフローをリクエストします。
+- デフォルトの `ReloadRevalidatingCacheData` は、通常まずサーバーからフローをリクエストします。リクエストが失敗またはタイムアウトした場合、SDK は一致するプリロード済みコピーを返すことができます。
 
-ボタンをまだタップしていない状態で、セッションで使用するプレースメントは分かっているが、まだ表示したくない場合に使用します — たとえば、`activate` と `identify` が解決した直後、まだタップされていないボタンの裏にあるフローなどです。
+Android SDK 4.9.0以降では、`getFlow`はキャッシュ優先ポリシーでも再度フローをリクエストできます。プロファイルにセグメントがあり、割り当てられたバリアントがない場合、SDKはそのセグメントと[クロスプレースメントA/Bテスト](ab-test-types#crossplacement-ab-test-limitations)に対するユーザーの適格性をキャッシュ済みの値と比較します。いずれかが異なる場合、SDKはサーバーに問い合わせます。
+
+クロスプレースメント A/B テストでは、SDK はどのポリシーでもキャッシュからユーザーに割り当てられたバリアントを返すことができます。SDK が割り当てられたバリアントを読み込めない場合は、[エラーを確認してプレースメントを再試行してください](android-use-fallback-paywalls#crossplacement-ab-tests)。Adapty ダッシュボードで **Test user** としてマークされたプロファイルの場合、SDK は常にサーバーに最初に問い合わせます。
+
+フローをプリロードするには、セッションで必要なプレースメントが分かっている時点で `preloadFlows` メソッドを呼び出してください。たとえば、SDK を有効化した後に、ユーザーがまだタップしていないボタンの背後にあるフローをプリロードできます。
 
 <Tabs groupId="current-os" queryString>
 
@@ -87,26 +91,26 @@ Adapty.getFlow("main_paywall", AdaptyPlacementFetchPolicy.ReturnCacheDataElseLoa
 
 **知っておくべき動作:**
 
-- コールバックはすべてのプレースメントの試行が完了した後にのみ発火し、プレースメントごとの失敗をまとめて報告します。あるプレースメントが失敗しても、他のプレースメントの処理は停止しません。
-- プレースメントがタイムアウト、サーバーエラー、またはネットワークエラーで失敗した場合、SDKはそのプレースメントのフォールバックバリアントにフォールバックします。その他の失敗はそのまま報告されます。
-- プリロードはキャッシュをウォームアップするだけです。コンテンツを返すわけではないため、表示するには引き続き `getFlow` を呼び出す必要があります。
+- コールバックはすべてのプレースメントの試行が完了した後にのみ発火し、プレースメントごとの失敗をまとめて報告します。1つのプレースメントが失敗しても、他のプレースメントの処理は止まりません。
+- リクエストがタイムアウトした場合やネットワーク・サーバーエラーが発生した場合、SDKはフォールバックサーバーから**All users**バリアントをリクエストします。そのリクエストも失敗した場合、SDKは`preloadErrors`プロパティにエラーを報告します。
+- プリロードはキャッシュを温めるだけです。コンテンツを返すわけではないので、表示するには引き続き`getFlow`を呼び出す必要があります。
 
-### プリロードがカバーする範囲 \{#what-a-preload-covers\}
+### プリロードでカバーされる内容 \{#what-a-preload-covers\}
 
-フローは複数のレイヤーに分かれて画面に到達します。プリロードは最初のレイヤーをカバーします（`getFlow` と同様です）。
+フローは画面にレイヤーで表示されます。プリロードは最初のレイヤーをカバーします（`getFlow` と同じ動作です）。
 
-| レイヤー | 取得元 | プリロードでウォーミングされるか |
+| レイヤー | フェッチする主体 | プリロードによるウォームアップ |
 |---|---|---|
-| フロー JSON — 選択されたバリアント、プロダクト ID、リモートコンフィグ | `getFlow` | はい |
-| UI レイアウト — 画面の構造、スタイリング、テキスト | `getFlowConfiguration` | いいえ |
-| 画像（動画要素の代わりに表示される静止フレームを含む） | `getFlowConfiguration`（バックグラウンド処理） | いいえ |
-| 動画ファイル | ExoPlayer（画面レンダリング時） | いいえ。SDK は再生済み動画を最大 50 MB キャッシュします |
+| フロー JSON — プレースメントのバリアント、プロダクト ID、リモートコンフィグ | `getFlow` | あり |
+| UI レイアウト — 画面の構造、スタイリング、テキスト | `getFlowConfiguration` | なし |
+| 画像（動画要素の代わりに表示される静止フレームを含む） | `getFlowConfiguration`（バックグラウンドで実行） | なし |
+| 動画ファイル | ExoPlayer（画面レンダリング時） | なし。SDK は再生済み動画を最大 50 MB キャッシュします |
 
 `getFlowConfiguration` は、以下の順序で3か所からレイアウトを検索します：
 
-1. アプリ再起動後も保持されるSDKのディスクキャッシュ。
-2. SDK 4.4以降向けの[フォールバックファイル](android-use-fallback-paywalls)（フローを最後に公開した後にダウンロードした場合）。
-3. ネットワーク経由のAdapty。プリロード後でもラウンドトリップが発生します。SDKはアプリがフローの各公開バージョンを初めて表示するとき、およびSDK 4.6以降ではユーザーが[別のロケールに切り替えた](android-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk)ときにこのリクエストを送信し、その後レイアウトをディスクキャッシュに保存します。
+1. SDKのディスクキャッシュ（アプリを再起動しても保持されます）。
+2. [フォールバックファイル](android-use-fallback-paywalls)（対応するレイアウトが含まれている場合）。Android SDK 4.1.0以降、SDKはファイルからレイアウトを読み込むことができます。フローを公開した後、[SDKバージョンに対応するファイルをダウンロード](fallback-flows#download-the-fallback-file)してください。
+3. ネットワーク経由でAdaptyから取得。プリロード後であっても通信が発生します。SDKは、アプリがフローの公開済みバージョンを初めて表示するとき、およびSDK 4.6以降ではユーザーが[別のロケールに切り替えた](android-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk)ときにこのリクエストを行い、その後レイアウトをディスクキャッシュに保存します。
 
 SDKがレイアウトを取得すると、その呼び出しとは独立して画像のキャッシュを開始します。画面の表示を待機させることはなく、キャッシュ完了を通知するコールバックやエラーもありません。
 
@@ -128,13 +132,17 @@ Adapty.preloadFlows(listOf("onboarding", "main_paywall")) { error ->
 
 `preloadErrors` は `AdaptyPreloadPlacementsError` にのみ存在するため、まず型を確認してください — それ以外の `AdaptyError` は、プレースメントごとの失敗とは別の原因によるものです。
 
-### オーディエンスセグメンテーションをスキップする \{#skip-audience-segmentation\}
+### オーディエンスのセグメンテーションをスキップする \{#skip-audience-segmentation\}
 
-オーディエンスセグメンテーションを待たずにキャッシュをウォームアップするには、デフォルトオーディエンスのバリアントを使用します。`loadTimeout` は不要です:
+オーディエンスターゲティングなしで **All users** のフローをプリロードするには、`preloadFlowsForDefaultAudience` メソッドを呼び出します。SDK は Adapty からフローの JSON をデバイスのキャッシュにダウンロードします。アプリにバンドルした[フォールバックファイル](fallback-flows)は変更されません。このメソッドには `loadTimeout` パラメーターはありません。クロスプレースメント A/B テストでユーザーに割り当てられたバリアントをプリロードするには、`preloadFlows` を呼び出してください。
 
 ```kotlin showLineNumbers
 Adapty.preloadFlowsForDefaultAudience(listOf("main_paywall")) { error -> }
 ```
+
+Android SDK 4.9.0以降では、SDKは**All users**バリアントを別途キャッシュします。このキャッシュを優先して読み込むには、キャッシュファースト方針で`getFlowForDefaultAudience`を呼び出してください。
+
+キャッシュに**All users**バリアントしか存在しない場合、`getFlow`はサーバーにターゲティングされたフローをリクエストします。そのリクエストが失敗した場合、SDKは[キャッシュされた**All users**バリアント](android-use-fallback-paywalls#how-the-sdk-selects-a-fallback)を返すことができます。
 
 ## アプリバンドルからファーストスクリーンのメディアを表示する \{#show-first-screen-media-from-the-app-bundle\}
 
@@ -179,9 +187,9 @@ val flowView = AdaptyUI.getFlowView(
 
 接続が常に不安定な市場（農村部、交通機関内、ルーティングの影響を受ける地域）向けに:
 
-- `fetchPolicy` を `AdaptyPlacementFetchPolicy.ReturnCacheDataElseLoad` に設定し、最初のフェッチ以外では毎回これを使用する。
-- アプリに[フォールバックファイル](fallback-flows)をバンドルする。このファイルはすべてのプレースメントをカバーする。
-- `loadTimeout` を速度とターゲティングのバランスを考慮して設定する。タイムアウトを短くすると、ユーザーに早くフォールバックが表示される。フォールバックは **All Users** オーディエンスのみ対応し、セグメントは無視される。タイムアウトを長くすると、ターゲティングされたフローの読み込み時間が増える。
+- `fetchPolicy` を `AdaptyPlacementFetchPolicy.ReturnCacheDataElseLoad` に設定する（最初のフェッチを除く）。
+- アプリに[フォールバックファイル](fallback-flows)をバンドルする。このファイルには各プレースメントの **All users** フローが含まれており、[クロスプレースメント A/B テストは除外](fallback-flows#crossplacement-ab-tests)される。
+- `loadTimeout` をスピードとターゲティングのバランスを考慮して設定する。タイムアウトを短くするほど、サーバーがターゲティングされたフローを返す時間が短くなる。最小値は 1 秒。リクエストがタイムアウトした場合、SDK は[キャッシュされたバリアントまたはフォールバック](android-use-fallback-paywalls#how-the-sdk-selects-a-fallback)を返すことができる。**All users** バリアントはセグメントとアトリビューションを無視する。
 - [フローを軽量に保つ](flow-size)ことで、レイアウトのダウンロードを早める。
-- SDK 4.6 以降にアップデートする。デフォルトロケールと、[`preferredLocales`](android-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk) に一致する最初のロケールのレイアウトのみをダウンロードするようになる。
-- `getProfile` の完了を待ってフローを表示しない。`getFlow` は独立して呼び出し、プロファイルの取得が遅くても UI をブロックしないようにする。
+- SDK 4.6 以降にアップデートする。デフォルトロケールと [`preferredLocales`](android-localizations-and-locale-codes#pass-the-users-languages-to-the-sdk) に一致する最初のロケールのレイアウトのみをダウンロードするようになる。
+- `getFlow` の表示を `getProfile` に依存させない。`getFlow` を独立して呼び出すことで、プロファイルの取得が遅くても UI がブロックされないようにする。

@@ -14,6 +14,7 @@ metadataTitle: "在 Android 上使用备用流程 | Adapty 文档"
 
 1. 将备用配置文件移动到 Android 项目的 `assets` 或 `res/raw` 目录中。
 2. 在获取目标流程、付费墙或用户引导**之前**，调用 `.setFallback` 方法。
+
 <Tabs groupId="current-os" queryString>
 <TabItem value="kotlin" label="Kotlin" default>
 ```kotlin showLineNumbers
@@ -50,8 +51,35 @@ Adapty.setFallback(location, callback);
 ```
 </TabItem>
 </Tabs>
+
 参数：
 
 | 参数         | 描述                                                         |
 | :----------- | :----------------------------------------------------------- |
 | **location** | 备用配置文件的 [FileLocation](https://android.adapty.io/adapty/com.adapty.utils/-file-location/-companion/) 对象 |
+
+## SDK 如何选择备用付费墙 \{#how-the-sdk-selects-a-fallback\}
+
+在 Android SDK 4.9.0 及更高版本中，如果请求 Adapty API 超时或因网络或服务器错误失败，`getFlow` 和 `getOnboarding` 方法会查找备用付费墙。SDK 按以下顺序返回第一个匹配项，但[跨版位 A/B 测试有一个例外](#crossplacement-ab-tests)。
+
+1. 针对用户当前市场细分的缓存实验变体，即使用户对跨版位 A/B 测试的参与资格已发生变化。
+2. **All users** 的缓存实验变体。
+3. 来自备用服务器的 **All users** 实验变体。
+4. 来自随应用打包的备用文件中的 **All users** 实验变体。
+5. SDK 为同一用户画像的上一个市场细分缓存的实验变体。
+
+### 跨版位 A/B 测试 \{#crossplacement-ab-tests\}
+
+在[跨版位 A/B 测试](ab-test-types#crossplacement-ab-test-limitations)中，像往常一样将版位 ID 传入 `getFlow`。SDK 一旦请求到该版位为用户分配的实验变体，便只会返回该实验变体。
+
+如果请求超时或因网络、服务器错误而失败，SDK 会依次在缓存、备用服务器和内置文件中查找已分配的实验变体 ID。由于[备用文件不包含跨版位 A/B 测试](fallback-flows#limitations)，内置文件无法提供已分配的实验变体。
+
+在第一个版位的 `getFlow` 成功后，趁设备联网时，调用 [`preloadFlows` 方法](android-optimize-paywall-fetching#preload-placements) 预加载测试中其他版位的数据。`preloadFlowsForDefaultAudience` 方法仅请求**All users**流程。
+
+为避免出现空白页面，请在 `getFlow` 成功之前保持当前页面可见。对于来自 Flow & Paywall Builder 的流程，需等待 `getFlowConfiguration` 方法加载完布局后再切换页面。
+
+如果 `getFlow` 返回 `AdaptyResult.Error`，请通过 `result.error.adaptyErrorCode` 读取错误码，通过 `result.error.message` 读取错误信息。
+
+- **连接错误**：设备重新联网后，使用相同的版位 ID 重试 `getFlow`。
+- **超时**：如果错误码为 `REQUEST_FAILED` 且错误信息提示 `Request timed out`，请增大 `loadTimeout` 的值，并针对同一版位重试 `getFlow`。
+- **找不到实验变体**：如果 `BAD_REQUEST` 错误信息中包含 `VARIATION_DOES_NOT_EXIST_ERROR`，请对比应用中的版位 ID 与 Adapty 看板中的 ID 是否一致，并确认该版位已关联到对应的测试。如果问题仍然存在，请[开启详细日志](sdk-installation-android#logging)并[将日志发送给支持团队](android-sdk-error-handling#other-issues)。

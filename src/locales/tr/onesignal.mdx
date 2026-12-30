@@ -116,67 +116,86 @@ Her olay `last_event_type` değerinin üzerine yazar, dolayısıyla etiket yaln�
 
 ## SDK yapılandırması \{#sdk-configuration\}
 
-OneSignal ile Adapty'yi entegre etmenin iki yolu vardır:
+Adapty'ye gönderilecek ID, OneSignal SDK sürümüne bağlıdır:
 
-1. **Eski yöntem (v5 öncesi):** [OneSignal SDK v5](https://github.com/OneSignal/OneSignal-iOS-SDK/releases/tag/5.0.0)'te kullanımdan kaldırılan `playerId` kullanır.
-2. **Güncel yöntem (v5+):** `subscriptionId` kullanır.
+1. **OneSignal SDK v5 öncesi:** `playerId` gönderin ([OneSignal SDK v5](https://github.com/OneSignal/OneSignal-iOS-SDK/releases/tag/5.0.0)'te kullanımdan kaldırılmıştır).
+2. **OneSignal SDK v5 ve sonrası:** `subscriptionId` gönderin.
 
 :::warning
-Adapty'ye `playerId` (OneSignal SDK v5 öncesi için) veya `subscriptionId` (OneSignal SDK v5+ için) gönderdiğinizden emin olun. Bu yapılmadan OneSignal etiketleri güncellenmez ve entegrasyon düzgün çalışmaz.
+OneSignal etiketlerini güncellemek için Adapty, OneSignal push abonelik ID'sine veya oyuncu ID'sine ihtiyaç duyar.
 :::
 
+Adapty SDK 4.9.0 ile birlikte, `setIntegrationIdentifier` push abonelik kimliğini veya oyuncu kimliğini mevcut profil için sıraya alır almaz başarıyı bildirir. SDK, kimliği arka planda Adapty'ye gönderir ve bir ağ hatası teslimatı engellerse otomatik olarak yeniden dener.
+
+`Adapty.identify()` başarıyla tamamlandıktan sonra Adapty profil kimliği değişirse, push abonelik kimliğini veya oyuncu kimliğini tekrar iletin.
+
 <Tabs groupId="current-version" queryString> 
-<TabItem value="v5+" label="OneSignal SDK v5+ (current)" default> 
+<TabItem value="v5+" label="OneSignal SDK v5+ (güncel)" default> 
+
+OneSignal ve Adapty başladıktan sonra, mevcut push abonelik kimliği varsa gönderin. OneSignal ilk kez bir kimlik atadığında veya değiştirdiğinde almak için bir [push abonelik gözlemcisi](https://documentation.onesignal.com/docs/en/mobile-sdk-reference#addobserver-push-subscription-changes) kaydedin.
 
 <Tabs groupId="current-os" queryString>
 <TabItem value="swift" label="iOS (Swift)" default>
 
+Bu kodu her iki SDK başladıktan sonra ve gözlemci yeni bir push abonelik kimliği bildirdiğinde çalıştırın.
+
 ```swift showLineNumbers
-// SubscriptionID
-OneSignal.Notifications.requestPermission({ accepted in
-    Task {
+if let subscriptionId = OneSignal.User.pushSubscription.id {
+    do {
         // Adapty SDK 4.x
-        try await Adapty.setIntegrationIdentifier(.oneSignalSubscriptionId(OneSignal.User.pushSubscription.id))
-        // Adapty SDK 3.x
-        try await Adapty.setIntegrationIdentifier(
-            key: "one_signal_subscription_id", 
-            value: OneSignal.User.pushSubscription.id
-        )
+        try await Adapty.setIntegrationIdentifier(.oneSignalSubscriptionId(subscriptionId))
+        // For Adapty SDK 3.x, replace the 4.x call with the next line.
+        // try await Adapty.setIntegrationIdentifier(key: "one_signal_subscription_id", value: subscriptionId)
+    } catch {
+        // handle the error
     }
-}, fallbackToSettings: true)
+}
 ```
 
 </TabItem>
 <TabItem value="kotlin" label="Android (Kotlin)" default>
 
 ```kotlin showLineNumbers
-// SubscriptionID
-val oneSignalSubscriptionObserver = object: IPushSubscriptionObserver {
-    override fun onPushSubscriptionChange(state: PushSubscriptionChangedState) {
-        Adapty.setIntegrationIdentifier(AdaptyIntegrationIdentifier.oneSignalSubscriptionId(state.current.id)) { error ->
-            if (error != null) {
-                // handle the error
-            }
+fun sendSubscriptionId(id: String?) {
+    if (id.isNullOrBlank()) return
+    Adapty.setIntegrationIdentifier(AdaptyIntegrationIdentifier.oneSignalSubscriptionId(id)) { error ->
+        if (error != null) {
+            // handle the error
         }
     }
 }
+
+val observer = object : IPushSubscriptionObserver {
+    override fun onPushSubscriptionChange(state: PushSubscriptionChangedState) {
+        sendSubscriptionId(state.current.id)
+    }
+}
+OneSignal.User.pushSubscription.addObserver(observer)
+sendSubscriptionId(OneSignal.User.pushSubscription.id)
 ```
 
 </TabItem>
 <TabItem value="java" label="(Android) Java" default>
 
 ```java showLineNumbers
-// SubscriptionID
-IPushSubscriptionObserver oneSignalSubscriptionObserver = state -> {
-    Adapty.setIntegrationIdentifier(AdaptyIntegrationIdentifier.oneSignalSubscriptionId(state.getCurrent().getId()), error -> {
+private void sendSubscriptionId(String id) {
+    if (id == null || id.trim().isEmpty()) return;
+    Adapty.setIntegrationIdentifier(AdaptyIntegrationIdentifier.oneSignalSubscriptionId(id), error -> {
         if (error != null) {
             // handle the error
         }
     });
-};
+}
+
+// Call once after OneSignal and Adapty start.
+private void observeSubscription() {
+    IPushSubscriptionObserver observer = state -> sendSubscriptionId(state.getCurrent().getId());
+    OneSignal.getUser().getPushSubscription().addObserver(observer);
+    sendSubscriptionId(OneSignal.getUser().getPushSubscription().getId());
+}
 ```
 
-</TabItem>  
+</TabItem>
 
 <TabItem value="flutter" label="Flutter (Dart)" default>
 
@@ -244,13 +263,14 @@ OneSignal.User.pushSubscription.addEventListener('change', (subscription) => {
 func onOSSubscriptionChanged(_ stateChanges: OSSubscriptionStateChanges) {
     if let playerId = stateChanges.to.userId {
         Task {
-            // Adapty SDK 4.x
-            try await Adapty.setIntegrationIdentifier(.oneSignalPlayerId(playerId))
-            // Adapty SDK 3.x
-            try await Adapty.setIntegrationIdentifier(
-                key: "one_signal_player_id", 
-                value: playerId
-            )
+            do {
+                // Adapty SDK 4.x
+                try await Adapty.setIntegrationIdentifier(.oneSignalPlayerId(playerId))
+                // For Adapty SDK 3.x, replace the 4.x call with the next line.
+                // try await Adapty.setIntegrationIdentifier(key: "one_signal_player_id", value: playerId)
+            } catch {
+                // handle the error
+            }
         }
     }
 }
@@ -333,16 +353,13 @@ OneSignal dokümantasyonunda daha fazla bilgi edinin:
 - [Push abonelik ID'si](https://documentation.onesignal.com/docs/en/mobile-sdk-reference#user-pushsubscription-id)
 - [Push abonelik değişiklikleri](https://documentation.onesignal.com/docs/en/mobile-sdk-reference#addobserver-push-subscription-changes)
 
-## Birden fazla cihazı yönetme \{#dealing-with-multiple-devices\}
+## Birden fazla cihazla başa çıkma \{#dealing-with-multiple-devices\}
 
-Bir kullanıcının birden fazla cihazı varsa satın alma olaylarını ve abonelikleri takip etmek güçleşebilir. OneSignal, bunu [harici kullanıcı ID'leri](https://documentation.onesignal.com/docs/en/users) aracılığıyla yönetmenin bir yolunu sunar.
+Bir kullanıcının cihazlarını OneSignal'da bağlamak için her cihazda aynı [External ID](https://documentation.onesignal.com/docs/en/users#external-id) değerini iletin. Adapty'ye gönderdiğiniz [müşteri kullanıcı kimliğini](identifying-users) veya o kullanıcıya özgü başka bir sabit kimliği kullanabilirsiniz.
 
-Kullanıcı verilerini cihazlar arasında tutarlı tutmak için:
+OneSignal SDK v5 veya sonrası ile kullanıcı giriş yaptığında, uygulama başlangıçta oturumunu geri yüklediğinde ve hesap değiştirdiğinde [`OneSignal.login()`](https://documentation.onesignal.com/docs/en/mobile-sdk-reference#loginexternal_id) fonksiyonunu External ID ile çağırın. Anonim kullanıcılar için kimliklerini öğrenene kadar bekleyin.
 
-1. **Sunucu tarafında** farklı cihazları eşleştirin ve bu verileri OneSignal'a gönderin.
-2. OneSignal'da Adapty'nin [customer_user_id](identifying-users)'sini [externalUserId](https://documentation.onesignal.com/docs/en/users#external-id) olarak kullanın. Uygulamanızın bir kayıt sistemi yoksa, kullanıcının cihazları arasında tutarlı kalan başka bir benzersiz tanımlayıcı kullanmayı düşünün.
-
-Tüm cihazlarda kullanıcı tanımlayıcısının tutarlılığını korumak ve bir kullanıcının kimliği değiştiğinde OneSignal'ı güncellemek önemlidir. Bu, kullanıcı etkinliğini ve abonelikleri takip etmeyi kolaylaştırırken tutarlı mesajlaşma sağlar; ayrıca daha doğru analizler ve daha iyi bir kullanıcı deneyimi sunar. Daha fazla ayrıntı için OneSignal'ın [harici kullanıcı kimliği belgelerine](https://documentation.onesignal.com/docs/en/users) bakın.
+Kullanıcıları sunucu tarafında tanımlıyorsanız [OneSignal'ın sunucu tarafı talimatlarını](https://documentation.onesignal.com/docs/en/users#how-to-identify-users) takip edin.
 
 ## Sorun Giderme \{#troubleshooting\}
 

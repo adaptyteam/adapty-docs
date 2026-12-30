@@ -7,37 +7,42 @@ metadataTitle: "フロー・ペイウォールのフェッチを最適化する 
 iOS での信頼性の高いフロー・ペイウォールのフェッチには、3つのことが必要です：高速なレンダリング、オーディエンスターゲティングに基づくバリアントの返却、そしてネットワークが遅い場合のグレースフルなフォールバック。以下のルールは、これを実現するためのタイミング、キャッシュ、フォールバックのパターンを説明します。
 
 :::tip
-このルールは、`Adapty.activate()` と `Adapty.identify()` がすでに解決済みであることを前提としています。詳細は [iOS SDK の呼び出し順序](ios-sdk-call-order) を参照してください。
+`Adapty.activate()` の完了を待ってください。アプリが `Adapty.identify()` を呼び出す場合は、その呼び出しが成功するまで待ってください。詳細は[iOS SDK での呼び出し順序](ios-sdk-call-order)を参照してください。
 :::
 
 ## ルールと注意点 \{#rules-and-pitfalls\}
 
-| これをやる | これをやらない | 理由 |
+| こうする | こうしない | 理由 |
 |---|---|---|
-| 表示しようとしているプレースメントを取得するか、[`preloadFlows`](#preload-placements)（SDK 4.1+）でキャッシュをウォームアップする。 | 起動時に独自の並行 `getFlow` 呼び出しを展開する。 | 自前のプリフェッチバーストはメインスレッドをブロックし、ブラックスクリーンを引き起こす。`preloadFlows` はこの用途向けに設計されており、バッチ全体で1つのタイムアウト予算を共有する。 |
-| アトリビューションが解決される機会を得た後で `getFlow` を取得する — 例えば、`activate` の1〜2秒後か、`didLoadLatestProfile` が発火した後。 | `App.init()` で `getFlow` を呼び出す。 | アトリビューションがまだ届いていない。フローはデフォルトのオーディエンスに対して解決され、セグメントやASAのパーソナライズが暗黙的にスキップされる。 |
-| デフォルトの `loadTimeout`（5秒）を維持するか別の値を設定し、すべてのプレースメントをカバーする[フォールバックファイル](fallback-flows)をバンドルする。 | `getFlow` に非常に大きな `loadTimeout` を渡して、タイムアウトが発火しないようにする。 | タイムアウトが発火しない場合、接続が悪いユーザーはネットワークが解決されるまで空白の画面を見続けるか、アプリを閉じてしまう。 |
+| 表示しようとしているプレースメントを取得するか、[`preloadFlows`](#preload-placements)（SDK 4.1+）でキャッシュをウォームアップする。 | 起動時に独自の並行 `getFlow` 呼び出しを一斉に行う。 | 自前のプリフェッチバーストはメインスレッドをブロックし、黒い画面を引き起こす。`preloadFlows` はこの用途向けに設計されており、バッチ全体で1つのタイムアウト予算を共有する。 |
+| フローがアトリビューションに依存している場合は、アクティベーション後にプロバイダーの最終結果を送信する。ユーザーがサインインしている場合は、`Adapty.identify()` が成功するまで待つ。 | 短い遅延や `didLoadLatestProfile` コールバックでアトリビューションが確定したと仮定する。 | iOS SDK 4.9.0 以降では、[`updateExternalAttribution` 呼び出し](attribution-integration#manual-attribution)が成功すると、SDK はデータをキューに入れたことを意味する。SDK はバックグラウンドでデータを Adapty に送信し、ネットワークエラー時にリトライする。Adapty がデータを処理する前に `getFlow` を呼び出すと、ユーザーが別のオーディエンス向けのフローを見てしまう可能性がある。 |
+| デフォルトの `loadTimeout`（5 秒）を維持するか別の値を設定し、**All users** オーディエンス向けの[フォールバックファイル](fallback-flows)をバンドルする。 | `getFlow` に非常に大きな `loadTimeout` を渡して、タイムアウトが発生しないようにする。 | タイムアウトが発生しない場合、接続が不安定なユーザーはネットワークが解決するまで空白の画面を見続けるか、アプリを閉じてしまう。 |
 
-`loadTimeout` が `getFlow` でタイムアウトした場合、SDKはキャッシュされたバリアントが存在すればそれを返し、存在しなければ残り時間内にデフォルトオーディエンス（**All Users**）のバリアントを取得します。そのリクエストに対してターゲティングは失われます（遅延されるのではありません）。セグメントやアトリビューションベースのオーディエンスは結果に適用されません。
+iOS SDK 4.9.0以降では、Adapty APIへのリクエストがタイムアウトした場合、`getFlow`メソッドはフォールバックサーバーに問い合わせる前にデバイスキャッシュを確認します。SDKは`loadTimeout`の一部をフォールバックサーバー用に確保しています。
 
-`fetchPolicy` と `loadTimeout` パラメータのリファレンスについては[カスタムペイウォールとプロダクトの取得](fetch-paywalls-and-products)を、適切なプレースメントの選択については[プレースメント](placements)を参照してください。
+- **このプレースメントに割り当てられたバリアントがない場合**: SDKはユーザーの現在のセグメントのキャッシュ済みフローを検索し、次に **All users** のフローを検索します。どちらも一致しない場合、SDKはフォールバックサーバーから **All users** のフローをリクエストします。
+- **[クロスプレースメント A/B テスト](ab-test-types#crossplacement-ab-test-limitations)に割り当てられたバリアント**: SDKはキャッシュ内、必要に応じてフォールバックサーバー上で、そのバリアントをIDによってのみ検索します。[フォールバックファイルにはこれらのバリアントは含まれません](fallback-flows#crossplacement-ab-tests)。
+
+カスタムペイウォールとプロダクトの取得については、`fetchPolicy` および `loadTimeout` パラメーターのリファレンスとして[カスタムペイウォールとプロダクトの取得](fetch-paywalls-and-products)を、適切なプレースメントの選択については[プレースメント](placements)を参照してください。
 
 ## プレースメントのプリロード \{#preload-placements\}
 
 :::info
-`preloadFlows` と `preloadFlowsForDefaultAudience` は SDK バージョン 4.1 以降で利用できます。
+`preloadFlows` および `preloadFlowsForDefaultAudience` メソッドには、iOS SDK 4.1.0 以降が必要です。
 :::
 
-`preloadFlows` はフローの JSON を事前にキャッシュします（プレースメントごとに 1 リクエスト）。その後は通常通り使用できます。フローには `getFlow`、ビュー設定には `getFlowConfiguration` を使います。
+プリロードにはネットワーク接続が必要です。SDKはアプリのアップデートなしに、キャッシュされたフローのJSONを更新できます。初回起動時にオフラインで **All users** フローを利用できるようにするには、[フォールバックファイルをダウンロード](fallback-flows#download-the-fallback-file)してアプリにバンドルしてください。ファイルを更新するには、アプリの新しいバージョンをリリースする必要があります。
 
-`fetchPolicy` は後続の `getFlow` がどのレイヤーを最初に読み込むかを決定するものであり、キャッシュにアクセスできるかどうかを制御するものではありません：
+`preloadFlows` メソッドは、フローの JSON を事前にキャッシュします。SDK はプレースメントごとにリクエストを送信します。Adapty が古いセグメント ID を拒否した場合、iOS SDK 4.9.0 以降は影響を受けるプレースメントのみを再試行します。プリロード後、`getFlow` を呼び出してフローを取得します。フロー＆ペイウォールビルダーのレイアウトを持つフローの場合は、`getFlowConfiguration` を呼び出してレイアウトを読み込みます。
 
-- `.returnCacheDataElseLoad` はまずプリロードされたコピーを読み込み、キャッシュに何もない場合のみネットワークにアクセスします。`.returnCacheDataIfNotExpiredElseLoad(maxAge:)` は同様の動作をしますが、コピーが `maxAge` より新しい場合に限ります。
-- デフォルトの `.reloadRevalidatingCacheData` はまずネットワークにアクセスし、リクエストが失敗またはタイムアウトした場合にプリロードされたコピーにフォールバックします。
+`fetchPolicy` パラメータは、`getFlow` がデバイスキャッシュを読み込む順序とサーバーへの通信方法を設定します。
 
-いずれの場合もプリロードは有効ですが、効果の現れ方が異なります。キャッシュ優先ポリシーではリクエスト自体がなくなるのに対し、デフォルトではリクエストは維持されつつ、フォールバック用のウォームコピーが得られます。
+- `.returnCacheDataElseLoad` はまずプリロードされたコピーを参照し、キャッシュに一致するコピーがない場合はサーバーにフローをリクエストします。`.returnCacheDataIfNotExpiredElseLoad(maxAge:)` は、一致するコピーがないか、コピーの経過時間が `maxAge` 秒以上の場合にサーバーへリクエストします。
+- デフォルトの `.reloadRevalidatingCacheData` は通常、まずサーバーにフローをリクエストします。リクエストが失敗またはタイムアウトした場合、SDK は一致するプリロード済みコピーを返すことがあります。
 
-どのプレースメントがセッションで必要になるかわかっているが、まだ表示したくない場合に使用します。たとえば、`activate` と `identify` が解決した直後、ユーザーがまだタップしていないボタンの背後にあるフローに対して使用します。
+iOS SDK 4.9.0 以降では、ユーザーのセグメントがプリロード後に変わった場合、`getFlow` は前のセグメントのプレースメントデータをスキップします。新しいセグメントのコピーがキャッシュにない場合、キャッシュファースト方針を使用していても SDK はサーバーにフローをリクエストすることがあります。Adapty ダッシュボードで **Test user** としてマークされたプロファイルについては、どの方針でも SDK は最初にサーバーに問い合わせます。[クロスプレースメント A/B テスト](ab-test-types#crossplacement-ab-test-limitations)の他のユーザーについては、どの方針でも SDK は `maxAge` を過ぎた後でもキャッシュから割り当て済みのバリアントを返すことがあります。
+
+セッションで必要なプレースメントが分かっている場合は、`preloadFlows` メソッドを呼び出してフローをプリロードします。たとえば、アクティベーションとサインインの呼び出しが完了した後に、ユーザーがまだタップしていないボタンの背後にあるフローをプリロードできます。
 
 <Tabs groupId="current-os" queryString>
 <TabItem value="swift" label="Swift" default>
@@ -74,17 +79,16 @@ Adapty.getFlow(placementId: "main_paywall", fetchPolicy: .returnCacheDataElseLoa
 </TabItem>
 </Tabs>
 
-**パラメーター:**
+**パラメーター：**
 
 - `placementIds`（必須）：プリロードするプレースメント。空白や重複するIDは無視されます。
 - `loadTimeout`（任意）：バッチ全体のタイムアウト（秒）。プレースメントごとではありません。デフォルトは5秒で、1秒未満の値は1秒に切り上げられます。
 
 **知っておくべき動作：**
 
-- このメソッドはすべてのプレースメントへの試行が終わった後にのみエラーをスローし、エラーには各プレースメントの失敗内容がまとめて含まれます。1つのプレースメントが失敗しても他のプレースメントの処理は継続されます。
-- プレースメントがタイムアウトまたはネットワークエラーで失敗した場合、SDKはそのプレースメントのデフォルトオーディエンスのバリアントにフォールバックします。その他のエラーはそのまま報告されます。
-- オーディエンス対象のフェッチが完了する前にタイムアウトが発生した場合でも、SDKは残りの時間内でデフォルトオーディエンスのバリアント取得を試みます。
-- プリロードはキャッシュを温めるだけです。コンテンツを返すわけではないため、表示するには引き続き `getFlow` を呼び出す必要があります。
+- 1つのプレースメントが失敗しても、SDKは他のプレースメントの処理を続行します。プロファイルの切り替えが発生すると、呼び出し全体が中断される場合があります。
+- SDKは2回目のリクエストのために`loadTimeout`の一部を確保します。最初のリクエストがタイムアウトするか、HTTP 500などのサーバーエラーが返された場合、SDKはデフォルトオーディエンスのバリアントを事前ロードしようとします。
+- 事前ロードはキャッシュをウォームアップするだけです。コンテンツを返すわけではないため、表示するには引き続き`getFlow`を呼び出す必要があります。
 
 ### プリロードがカバーする範囲 \{#what-a-preload-covers\}
 
@@ -99,37 +103,41 @@ Adapty.getFlow(placementId: "main_paywall", fetchPolicy: .returnCacheDataElseLoa
 
 `getFlowConfiguration` は、以下の順序で3か所からレイアウトを検索します。
 
-1. SDKのディスクキャッシュ（アプリを再起動しても保持されます）。
-2. SDK 4.4以降の[フォールバックファイル](ios-use-fallback-paywalls)（フローを最後に公開した後にダウンロードした場合）。
-3. ネットワーク経由でのAdapty。プリロード後でも往復通信が発生します。SDKは、フローの公開バージョンをアプリが初めて表示するとき、およびSDK 4.6以降ではユーザーが[別のロケールに切り替えた](localizations-and-locale-codes#pass-the-users-languages-to-the-sdk)ときにこのリクエストを行います。その後、レイアウトをディスクキャッシュに保存します。
+1. アプリの再起動後も保持されるSDKのディスクキャッシュ。
+2. 対応するレイアウトが含まれている場合は、[フォールバックファイル](ios-use-fallback-paywalls)。iOS SDK 4.1.0以降、SDKはファイルからレイアウトを読み取れます。フローを公開した後、[お使いのSDKバージョン用のファイルをダウンロードしてください](fallback-flows#download-the-fallback-file)。
+3. ネットワーク経由のAdapty。プリロード後でも往復通信が発生します。SDKは、アプリがフローの公開済みバージョンを初めて表示するとき、およびSDK 4.6以降ではユーザーが[別のロケールに切り替えた](localizations-and-locale-codes#pass-the-users-languages-to-the-sdk)後に、このリクエストを行います。その後、レイアウトをディスクキャッシュに保存します。
 
 SDKがレイアウトを取得すると、その呼び出しとは独立して画像のキャッシュ処理を開始します。この処理は画面の表示をブロックせず、完了を通知するコールバック、デリゲートメソッド、エラーもありません。
 
 `getFlowConfiguration` の `loadTimeout` が発火しても、SDKはフォールバックしません。代わりに、Adapty APIに再度レイアウトをリクエストします。`loadTimeout` は2回目のリクエストには制限を設けません。
 
-### どのプレースメントが失敗したかを調べる \{#find-out-which-placement-failed\}
+### どのプレースメントが失敗したかを確認する \{#find-out-which-placement-failed\}
 
-スローされるエラーはバッチ全体をカバーする単一の `AdaptyError` で、コードは `networkFailed` (2005) です。個々の失敗を確認するには、`preloadErrors` プロパティを参照してください。このプロパティはプレースメント ID をキーとするディクショナリです。
+個別のプレースメントが失敗した場合、SDK はコード `networkFailed` (2005) の `AdaptyError` をスローします。その `preloadErrors` プロパティには、プレースメント ID ごとの失敗内容が含まれています。`preloadErrors` が `nil` の場合は、呼び出し全体に対してエラーを処理してください。
 
 ```swift showLineNumbers
 do {
     try await Adapty.preloadFlows(placementIds: ["onboarding", "main_paywall"])
 } catch {
-    for (placementId, placementError) in error.preloadErrors ?? [:] {
-        // log or retry the individual placement
+    if let failures = error.preloadErrors {
+        for (placementId, placementError) in failures {
+            print(placementId, placementError)
+        }
+    } else {
+        print(error)
     }
 }
 ```
 
-`preloadErrors` は、プリロードの呼び出し以外で発生したエラーの場合は `nil` になります。そのため、`nil` は「エラーなし」ではなく「プリロードの失敗ではない」として扱ってください。
+### オーディエンスセグメンテーションをスキップする \{#skip-audience-segmentation\}
 
-### オーディエンスのセグメンテーションをスキップする \{#skip-audience-segmentation\}
-
-オーディエンスのセグメンテーションを待たずにキャッシュをウォームアップするには、デフォルトオーディエンスのバリアントを使用します：
+オーディエンスターゲティングなしで**すべてのユーザー**向けにフローをプリロードするには、`preloadFlowsForDefaultAudience` メソッドを呼び出します。SDK は Adapty からフロー JSON をデバイスのキャッシュにダウンロードします。アプリにバンドルした[フォールバックファイル](fallback-flows)は変更されません。ユーザーがすでにクロスプレースメント A/B テストでそのプレースメントに割り当てられたバリアントを持っている場合、SDK はそのバリアントを ID で取得します。
 
 ```swift showLineNumbers
 try await Adapty.preloadFlowsForDefaultAudience(placementIds: ["main_paywall"])
 ```
+
+iOS SDK 4.9.0以降では、SDKは**All users**バリアントを個別にキャッシュします。そのキャッシュを最初に確認するには、`.returnCacheDataElseLoad`を指定して`getFlowForDefaultAudience`を呼び出してください。`getFlow`は引き続きサーバーからターゲットフローをリクエストできます。
 
 ## アプリバンドルから最初の画面のメディアを表示する \{#show-first-screen-media-from-the-app-bundle\}
 
@@ -197,9 +205,9 @@ let flowConfig = try await AdaptyUI.getFlowConfiguration(
 
 接続状況が常に悪い市場（農村部、交通機関内、ルーティングの影響を受ける地域など）向けの設定です：
 
-- `fetchPolicy: .returnCacheDataElseLoad` をすべてのフェッチに設定してください（最初のフェッチを除く）。
-- アプリに[フォールバックファイル](fallback-flows)をバンドルしてください。このファイルはすべてのプレースメントをカバーします。
-- 速度とターゲティングのバランスを考慮して `loadTimeout` を設定してください。タイムアウトを短くするとユーザーはより早くフォールバックを見ることになります。フォールバックは **All Users** オーディエンスのみを提供し、セグメントは無視されます。タイムアウトを長くすると、ターゲティングされたフローがロードする時間が増えます。
-- [フローを軽く保つ](flow-size)ことで、レイアウトのダウンロードが速くなります。
-- SDK 4.6 以降にアップデートしてください。デフォルトのロケールと、[`preferredLocales`](localizations-and-locale-codes#pass-the-users-languages-to-the-sdk) に一致する最初のロケールのレイアウトのみをダウンロードします。
-- `getProfile()` の完了をフロー表示の条件にしないでください。`getFlow` を独立して呼び出すことで、プロファイルの取得が遅くても UI がブロックされません。
+- 最初のフェッチ以外は、すべてのフェッチに `fetchPolicy: .returnCacheDataElseLoad` を設定してください。
+- アプリに[フォールバックファイル](fallback-flows)を同梱してください。このファイルには各プレースメントの**All users**フローが含まれており、[クロスプレースメントA/B テストは除外されます](fallback-flows#crossplacement-ab-tests)。
+- `loadTimeout` を速度とターゲティングのバランスを考慮して設定してください。タイムアウトを短くすると、ユーザーに早くフォールバックが表示されます。**All users**フォールバックはセグメントを無視します。クロスプレースメントA/B テストに属するユーザーには、割り当てられたバリアントが引き続き必要です。タイムアウトを長くすると、ターゲティングされたフローの読み込みに時間をかけられます。
+- [フローを軽量に保つ](flow-size)ことで、レイアウトのダウンロードを速くしてください。
+- SDK 4.6 以降にアップデートしてください。デフォルトロケールと [`preferredLocales`](localizations-and-locale-codes#pass-the-users-languages-to-the-sdk) に最初に一致するロケールのレイアウトのみをダウンロードします。
+- `getProfile()` の完了をフロー表示の条件にしないでください。`getFlow` は独立して呼び出し、プロファイルの取得が遅くてもUIがブロックされないようにしてください。

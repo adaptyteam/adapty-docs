@@ -57,10 +57,12 @@ Adapty отправляет события подписок на сервер Si
 
 Если ваш аккаунт Singular создан до 15 июля 2026 года и SDID на нём не включён, пропустите этот шаг. Adapty отправляет события через Event API v1, и изменения в коде приложения не требуются.
 
-1. Активируйте Adapty, затем запустите Singular SDK с SDID-коллбэком: `sdidReceivedHandler` на iOS, `SDIDAccessorHandler` на Android, `sdidReceivedCallback` на React Native и Flutter, и `SingularSdidAccessorHandler` на Unity.
-2. Дождитесь, пока Singular вызовет коллбэк. SDID приходит в ваше приложение асинхронно, после запуска Singular SDK. Singular вызывает коллбэк при каждом запуске, в том числе когда SDID уже сохранён на устройстве.
-3. Внутри коллбэка передайте SDID в Adapty через `setIntegrationIdentifier()` с ключом `singular_sdid`. Ни один SDK Adapty не имеет предопределённой константы для этого ключа, поэтому используйте строковый литерал.
-4. Вызывайте `Adapty.identify()` только после завершения `setIntegrationIdentifier()`. При активации Adapty создаёт анонимный профиль, а затем переключается на идентифицированный после того, как `identify()` завершится. SDID, установленный в момент этого переключения, может быть потерян.
+1. Активируйте Adapty, затем запустите Singular SDK с SDID-коллбэком: `sdidReceivedHandler` на iOS, `SDIDAccessorHandler` на Android, `sdidReceivedCallback` на React Native и Flutter и `SingularSdidAccessorHandler` на Unity.
+2. Дождитесь SDID-коллбэка. После запуска Singular SDK вызывает коллбэк асинхронно при каждом запуске, даже если у устройства уже есть SDID. Если в этот момент выполняется `Adapty.identify()`, дождитесь его завершения и только потом передавайте SDID в Adapty.
+3. Внутри коллбэка передайте SDID в Adapty через `setIntegrationIdentifier()` с ключом `singular_sdid`. Ни один SDK Adapty не содержит предопределённой константы для этого ключа, поэтому указывайте его как строковый литерал.
+4. Если после успешного завершения `Adapty.identify()` ID профиля Adapty изменился — передайте SDID повторно.
+
+Начиная с Adapty SDK 4.9.0, `setIntegrationIdentifier` сообщает об успехе, как только SDK помещает SDID в очередь для текущего профиля. SDK отправляет идентификатор в Adapty в фоновом режиме и автоматически повторяет попытку при сетевых ошибках.
 
 <Tabs groupId="current-os" queryString>
 <TabItem value="swift" label="iOS (Swift)" default>
@@ -72,10 +74,10 @@ let config = SingularConfig(apiKey: "<SINGULAR_SDK_KEY>", andSecret: "<SINGULAR_
 config.sdidReceivedHandler = { sdid in
     Task {
         do {
+            // If sign-in is in progress, wait for Adapty.identify() to succeed first.
             try await Adapty.setIntegrationIdentifier(
                 AdaptyIntegrationIdentifier(key: "singular_sdid", value: sdid)
             )
-            // Call Adapty.identify() here, if your app identifies users
         } catch {
             // handle the error
         }
@@ -94,14 +96,13 @@ val config = SingularConfig("<SINGULAR_SDK_KEY>", "<SINGULAR_SDK_SECRET>")
         override fun didSetSdid(result: String) {}
 
         override fun sdidReceived(result: String) {
+            // If sign-in is in progress, wait for Adapty.identify() to succeed first.
             Adapty.setIntegrationIdentifier(
                 AdaptyIntegrationIdentifier(AdaptyIntegrationIdentifier.Key("singular_sdid"), result)
             ) { error ->
                 if (error != null) {
                     // handle the error
-                    return@setIntegrationIdentifier
                 }
-                // Call Adapty.identify() here, if your app identifies users
             }
         }
     })
@@ -120,14 +121,13 @@ SingularConfig config = new SingularConfig("<SINGULAR_SDK_KEY>", "<SINGULAR_SDK_
 
         @Override
         public void sdidReceived(String result) {
+            // If sign-in is in progress, wait for Adapty.identify() to succeed first.
             Adapty.setIntegrationIdentifier(
                 new AdaptyIntegrationIdentifier(new AdaptyIntegrationIdentifier.Key("singular_sdid"), result),
                 error -> {
                     if (error != null) {
                         // handle the error
-                        return;
                     }
-                    // Call Adapty.identify() here, if your app identifies users
                 }
             );
         }
@@ -301,9 +301,9 @@ Both versions carry the same parameters otherwise. A v1 event is structured like
 
 ## Устранение неполадок \{#troubleshooting\}
 
-### События не проходят с ошибкой `invalid api version: v1` \{#events-fail-with-invalid-api-version-v1\}
+### События завершаются с ошибкой `invalid api version: v1` \{#events-fail-with-invalid-api-version-v1\}
 
-Ваш аккаунт Singular был создан 15 июля 2026 года или позднее и принимает события только через Event API v2. Adapty отправил событие на v1, потому что в профиле пользователя нет SDID. Чтобы исправить это, передайте SDID в Adapty из своего приложения, как описано в разделе [Подключите приложение к Singular](#connect-your-app-to-singular). События от пользователей, использующих версию приложения без вызова `setIntegrationIdentifier()`, будут продолжать завершаться с ошибкой, пока те не обновят приложение.
+Ваш аккаунт Singular был создан 15 июля 2026 года или позже и принимает события только через Event API v2. Adapty отправил событие через v1, потому что в профиле пользователя не было SDID на тот момент. Чтобы исправить это, передайте SDID в Adapty из вашего приложения, как описано в разделе [Подключите ваше приложение к Singular](#connect-your-app-to-singular). Дашборд Adapty не отображает SDID в профиле пользователя. События от пользователей на версии приложения без вызова `setIntegrationIdentifier()` будут продолжать завершаться с ошибкой до тех пор, пока эти пользователи не обновят приложение.
 
 ### `access_level_updated` отображается как пропущенное в ленте событий \{#access_level_updated-shows-as-skipped-in-the-event-feed\}
 

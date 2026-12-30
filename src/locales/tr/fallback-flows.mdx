@@ -1,27 +1,33 @@
 ---
 title: "Yedek flow'lar"
-description: "Cihaz çevrimdışıyken flow'unuzun görünür kalması için Adapty'de yerel yedek flow'lar ayarlayın."
+description: "Cihaz çevrimdışıyken flow'larınızın görünür kalması için Adapty'de yerel yedek flow'lar ayarlayın."
 metadataTitle: "Adapty'de Yedek Flow'ları Kullanma | Adapty Dokümanları"
-keywords: ['yedek', 'yedekler', 'flow', 'flow''lar']
+keywords: ['fallback', 'fallbacks', 'flow', 'flows']
 ---
 
 Akıcı bir kullanıcı deneyimi sağlamak için [flow'larınızın](adapty-flow-builder) **yedek sürümlerini** ayarlamanız önemlidir.
 
-Uygulamanız bir flow talep ettiğinde, Adapty SDK'sı yapılandırmasını almak için sunucularımızla iletişime geçer. SDK, flow'u ana Adapty API'sinden alamazsa (ağ sorunu, sunucu kesintisi), diğer kaynaklara başvurur:
+Adapty SDK'sı ana Adapty API'sinden bir flow getiremezse diğer kaynaklara bakar.
 
-- Kullanıcı flow'u daha önce görmüşse, SDK önbelleğe alınmış kopyayı sunar.
-- Ana Adapty API yanıt vermezse, SDK flow'u yedek bir Adapty sunucusundan talep eder.
-- İkisi de işe yaramazsa, SDK uygulamanın içine gömülü yedek yapılandırma dosyasını yükler.
+- SDK, kullanıcının kitlesine uygun bir flow için önbelleği kontrol eder.
+- Zaman aşımı veya sunucu hatası durumunda önbellekte eşleşen bir flow bulunamazsa, SDK flow'u Adapty yedek sunucusundan isteyebilir.
+- Bu da çalışmazsa, SDK uygulamanızdaki yedek dosyayı kontrol eder.
 
-:::important
-Yedek sunucu ve yedek dosya yalnızca **All Users** kitlesine hizmet eder ve segmentleri yoksayar. Kitleleri platforma göre ayırıyorsanız, All Users flow'unda hem App Store hem de Google Play kimliklerine sahip ürünleri kullanın. Aksi takdirde yedek flow'un, diğer mağazanın kullanıcıları için hiçbir ürünü olmaz.
-:::
+Adapty SDK 4.9.0 ile birlikte SDK, önce kullanıcının mevcut segmentiyle eşleşen bir flow için önbelleği kontrol eder. [iOS, önceki bir segmente ait placement verilerini atlar](ios-optimize-paywall-fetching#preload-placements). [Android, diğer tüm kaynaklar başarısız olursa aynı profilin önceki segmenti için önbelleğe aldığı bir flow'u döndürebilir](android-use-fallback-paywalls#how-the-sdk-selects-a-fallback).
 
-Adapty bu yedek dosyaları otomatik olarak oluşturur. Flow yedek paketi, paywall'larla paylaşılır — platform başına tek bir JSON dosyası, her ikisinin yedek varyasyonlarını içerir. SDK, ihtiyaç duyduğu bölümü okur.
+SDK, [Çapraz-placement A/B testi](#crossplacement-ab-tests) kapsamında atanan varyantı isterken bu varyantı ID'sine göre arar. SDK, atanan varyantın önbelleğe alınmış bir kopyasını sunucu isteği yapmadan döndürebilir.
 
 :::important
-Flow fallback'leri **Adapty SDK 4.0+** paketiyle birlikte gelir. İndirme iletişim kutusunda daha eski bir SDK sürümü seçerseniz, dosya yalnızca paywall ve onboarding varyasyonlarını içerir; flow içermez. Flow fallback'lerine güvenmeden önce uygulamanızın flow destekli bir SDK sürümünde olduğundan emin olun.
+Atanmış varyantı olmayan kullanıcılar için yedek sunucu ve yedek dosya, **All users** kitlesini dikkate alır ve segmentleri yok sayar. Kitleleri platforma göre ayırıyorsanız, **All users** flow'una hem App Store hem de Google Play ID'lerini içeren ürünler ekleyin. Aksi takdirde yedek flow, diğer mağazanın kullanıcıları için hiçbir ürün içermez.
 :::
+
+Adapty bu yedek dosyaları otomatik olarak oluşturur. Flow yedek paketi, paywall'larla paylaşılır — platform başına tek bir JSON dosyası, her ikisi için de yedek varyasyonları içerir. SDK, ihtiyaç duyduğu bölümü okur.
+
+:::important
+Flow yedekleri için Adapty SDK 4.0.0 veya üzeri gereklidir. İndirme iletişim kutusunda daha eski bir SDK sürümü seçerseniz, dosya yalnızca paywall'lar ve onboarding'ler içerir. Yedeği uygulamanızda kullanılabilir hale getirmek için [SDK sürümünüze uygun dosyayı indirin](#download-the-fallback-file) ve [uygulamanıza ekleyin](#after-the-download).
+:::
+
+SDK 4.1.0 ile birlikte, uygulama güncellemesi gerektirmeden cihaz önbelleğini yenilemek amacıyla [iOS](ios-optimize-paywall-fetching#preload-placements) ve [Android](android-optimize-paywall-fetching#preload-placements) üzerinde flow'ları önceden yükleyebilirsiniz. Önceden yükleme işlemi için ağ bağlantısı gereklidir. Paket haline getirilmiş bir yedek dosya, cihaz ilk açılışta çevrimdışıysa bile **All users** flow'unu sağlayabilir.
 
 ## Başlamadan önce \{#before-you-start\}
 
@@ -106,11 +112,17 @@ Dosyayı uygulama kodunuza ekleyin, ardından platforma özgü kurulum kılavuzu
 - [Kotlin Multiplatform](kmp-use-fallback-paywalls)
 - [Capacitor](capacitor-use-fallback-paywalls)
 
+## Çapraz placement A/B testleri \{#crossplacement-ab-tests\}
+
+`getFlow` metodu bir [Çapraz placement A/B testi](ab-test-types#crossplacement-ab-test-limitations) içindeki atanmış varyantı istediğinde, SDK yedek dosyasındaki normal **All users** flow'unu ikame edemez. Atanmış varyantı ne cihaz önbelleği ne de Adapty sağlayabilirse `getFlow` bir hata döndürür.
+
+Boş ekranı önlemek için mevcut ekranı görünür tutun. Zaman aşımı sonrasında aynı placement ID ile `getFlow` işlevini yeniden deneyin. Cihaz çevrimdışıysa yeniden bağlanana kadar bekleyin. Flow & Paywall Builder ile oluşturulan bir flow için ekranları değiştirmeden önce `getFlowConfiguration` işlevinin düzeni yüklemesini bekleyin. Android'de [hata kodunu ve mesajını kontrol edin](android-use-fallback-paywalls#crossplacement-ab-tests).
+
 ## Sınırlamalar \{#limitations\}
 
 Yedek flow'lar sabit kodlanmış ve yerel olarak depolanmıştır; bu nedenle canlı flow'ların tam dinamik özelliklerini taşımazlar:
 
-- **Placement başına bir kitle.** Bir placement'ın birden fazla [kitlesi](audience) varsa, yedek dosya yalnızca **All users** kitlesini kullanır.
-- **Aktif A/B testi yok.** **All users** kitlesi bir A/B testi çalıştırıyorsa, dosya testin her varyantını ve ağırlığını içerir. SDK, kullanıcıları bu varyantlara ağırlıklarına göre dağıtır. Testi durdurduktan sonra yedek dosyayı güncellemek için dosyayı yeniden indirin ve yeni bir uygulama sürümüne ekleyin.
-- **Crossplacement A/B testi yok.** Yedek dosya, **All users** kitlesinde çalışan bir [Crossplacement A/B testi](ab-test-types) içermez. Böyle bir testteki placement için dosya, placement'ın normal **All users** içeriğini (flow'u veya normal A/B testi) içerir.
-- **Uzaktan güncelleme yok.** Yedeği güncellemek için yeni bir uygulama sürümü gerekir. Remote config aracılığıyla yapacağınız çalışma zamanı güncellemeleri için bunları canlı flow üzerinden gönderin.
+- **Placement başına bir kitle.** Bir placement'ın birden fazla [kitlesi](audience) varsa, yedek dosya yalnızca **All users** için olan varyasyonları içerir.
+- **Aktif A/B testi yok.** **All users** kitlesi bir A/B testi çalıştırıyorsa, dosya testin her varyasyonunu ağırlığıyla birlikte içerir. SDK, kullanıcıları bu varyasyonlara ağırlıklarına göre dağıtır. Testi durdurduktan sonra yedek dosyayı güncellemek için dosyayı tekrar indirip yeni bir uygulama sürümüne ekleyin.
+- **Crossplacement A/B testi yok.** Yedek dosya, **All users** kitlesinde çalışan bir test olsa dahi hiçbir [Crossplacement A/B testini](ab-test-types) içermez. Böyle bir testteki placement için dosya, placement'ın normal **All users** içeriğini barındırır: flow'unu veya normal A/B testini.
+- **Uzaktan güncelleme yok.** Yedek dosyayı güncellemek yeni bir uygulama sürümü gerektirir. Remote config aracılığıyla yapacağınız çalışma zamanı güncellemeleri için bunları bunun yerine canlı flow üzerinden gönderin.

@@ -24,23 +24,25 @@ Các sự kiện gói đăng ký của Adapty bổ sung thêm chiều doanh thu 
 
 PostHog nhận diện từng người dùng bằng một chuỗi gọi là `distinct_id`. Toàn bộ tích hợp này phụ thuộc vào việc Adapty và PostHog đồng thuận về chuỗi đó.
 
-1. PostHog SDK gán cho người dùng một `distinct_id`. Khi khởi chạy lần đầu, chuỗi này có phạm vi thiết bị và ẩn danh. Nhưng bạn có thể gán giá trị tùy chỉnh khi đăng nhập, hoặc đặt lại khi đăng xuất.
-2. Mỗi lần khởi chạy ứng dụng, sau `Adapty.activate()` và trước khi bất kỳ giao dịch mua nào có thể xảy ra, hãy truyền `distinct_id` vào Adapty bằng `setIntegrationIdentifier()`. Adapty đính kèm giá trị này vào hồ sơ người dùng Adapty dưới dạng `posthog_distinct_user_id`.
-3. Khi người dùng bắt đầu dùng thử hoặc thực hiện mua hàng, máy chủ của Adapty gửi sự kiện tới API capture của PostHog kèm theo `distinct_id` đó. Quá trình trao đổi diễn ra server-to-server, bên ngoài ứng dụng của bạn.
-4. PostHog đính kèm sự kiện vào người dùng sở hữu `distinct_id` đó, nhờ vậy doanh thu từ gói đăng ký sẽ xuất hiện cùng với mọi hoạt động khác của người dùng trong ứng dụng của bạn.
+1. PostHog SDK gán cho người dùng một `distinct_id`. Khi khởi chạy lần đầu, chuỗi này có phạm vi thiết bị và ở chế độ ẩn danh. Tuy nhiên, bạn có thể gán một giá trị tùy chỉnh khi đăng nhập, hoặc đặt lại khi đăng xuất.
+2. Nếu người dùng có thể mua gói đăng ký hoặc các sản phẩm khác trong ứng dụng mà không cần đăng nhập, hãy truyền `distinct_id` của PostHog vào mỗi lần khởi chạy. Gọi `setIntegrationIdentifier()` sau khi `Adapty.activate()` hoàn tất và trước lần mua đầu tiên. Adapty lưu ID này với tên `posthog_distinct_user_id` trên hồ sơ người dùng.
+3. Khi Adapty chuyển tiếp một sự kiện đến capture API của PostHog, Adapty [chọn ID](#distinct-id-priority) từ hồ sơ người dùng. Quá trình trao đổi diễn ra theo hướng server-to-server, ngoài ứng dụng của bạn.
+4. PostHog gắn sự kiện vào người dùng sở hữu `distinct_id` đó, nhờ đó doanh thu từ gói đăng ký sẽ hiển thị cùng với mọi hành động khác của người dùng trong ứng dụng.
 
 ### Khớp ID của Adapty với PostHog \{#match-adaptys-id-to-posthogs\}
 
-Cả hai hệ thống đều phải dùng cùng một `distinct_id` cho một người dùng, nếu không một người sẽ bị tách thành hai thực thể không liên kết với nhau. Có hai cách để tránh tình trạng này, và cách nào phù hợp phụ thuộc vào thời điểm có thể xảy ra giao dịch mua.
+Để gán các sự kiện từ Adapty và ứng dụng cho cùng một người dùng trong PostHog, hãy gửi cùng một `distinct_id` từ cả hai nguồn. ID cần gửi phụ thuộc vào việc ứng dụng của bạn có yêu cầu đăng nhập cho mỗi lần mua hàng trong ứng dụng hay không.
 
-**Nếu giao dịch mua yêu cầu đăng nhập**, hãy gọi `identify()` của PostHog với **Customer User ID** của bạn vào thời điểm người dùng đăng nhập. Adapty đã sử dụng giá trị đó khi không có thông tin nào khác, vì vậy cả hai hệ thống sẽ khớp nhau.
+**Nếu ứng dụng yêu cầu đăng nhập cho mỗi lần mua hàng**, hãy gọi `identify()` của PostHog với **Customer User ID** của bạn ngay tại thời điểm người dùng đăng nhập. Trừ khi bạn truyền một PostHog ID riêng, Adapty sẽ gửi customer user ID cho những người dùng đã đăng nhập.
 
-**Nếu người dùng ẩn danh có thể mua hàng**, hãy đọc `distinct_id` của PostHog và truyền vào Adapty qua `setIntegrationIdentifier`. Gọi hàm này mỗi lần khởi động sau `Adapty.activate()`, và gọi lại sau mỗi lần PostHog `reset()`. Hồ sơ người dùng ẩn danh không có Customer User ID, vì vậy ID của chính PostHog là giá trị duy nhất mà cả hai hệ thống có thể dùng chung — xem [Cấu hình mã ứng dụng của bạn](#configure-your-app-code).
+**Nếu người dùng có thể thực hiện in-app purchase mà không cần đăng nhập**, hãy đọc `distinct_id` hiện tại của PostHog sau khi `Adapty.activate()` hoàn tất trên mỗi lần khởi động. Truyền ID này cho Adapty bằng `setIntegrationIdentifier()`. Hồ sơ người dùng Adapty ẩn danh không có customer user ID, vì vậy cả hai hệ thống đều cần PostHog ID.
+
+Sau khi PostHog gọi `identify()` hoặc `reset()`, hãy đọc lại `distinct_id` hiện tại. Nếu ứng dụng của bạn gọi `Adapty.identify()` hoặc `Adapty.logout()`, hãy chờ lệnh đó hoàn thành trước khi bạn [truyền ID cho Adapty](#configure-your-app-code).
 
 Dù bạn chọn cách nào, giá trị đó phải tồn tại qua lần cài đặt lại. Adapty tạo một hồ sơ người dùng mới sau mỗi lần cài đặt lại, còn PostHog tạo một `distinct_id` ẩn danh mới cho mỗi thiết bị, vì vậy cả hai hệ thống đều không tự lưu giữ danh tính qua sự kiện đó. Adapty có chuyển tiếp mức độ truy cập đã trả phí giữa các hồ sơ người dùng ẩn danh của một người dùng, nhưng điều đó chỉ liên kết các mức độ truy cập chứ không liên kết danh tính analytics — hồ sơ người dùng kế thừa vẫn gửi sự kiện dưới ID của chính nó. Nếu không có một ID ổn định do backend của bạn quản lý, một người đăng ký cài đặt lại ứng dụng sẽ hiển thị trong PostHog như một người dùng mới với sự kiện gia hạn nhưng không có giao dịch mua trước đó.
 
 :::warning
-PostHog chặn một số giá trị nhất định trong quá trình merge người dùng: `null`, `undefined`, `None`, `0`, `anonymous`, `guest`, `distinct_id`, `id`, `email`, `true`, `false`, `[object Object]`, `NaN`, chuỗi rỗng và các biến thể có dấu ngoặc kép của những giá trị này. Hãy đảm bảo giá trị bạn truyền vào không bao giờ thuộc danh sách đó. PostHog khuyến nghị dùng UUID, hoặc kiểm tra giá trị so với danh sách trên trước khi gửi. Xem [hướng dẫn phân giải danh tính của PostHog](https://posthog.com/docs/product-analytics/identity-resolution).
+PostHog chặn một số ID nhất định khi kết hợp lịch sử sự kiện. Ví dụ bao gồm `null`, `undefined`, `None`, `0`, `anonymous`, `guest`, `distinct_id`, `id`, `email`, `true`, `false`, `[object Object]`, `NaN`, chuỗi rỗng và các biến thể có dấu ngoặc kép của những giá trị này. Không bao giờ truyền bất kỳ giá trị nào trong số này làm ID dùng chung. PostHog khuyến nghị sử dụng UUID. Đối với các ID khác, hãy xem [quy tắc ID không hợp lệ của PostHog](https://posthog.com/docs/product-analytics/identify#what-happens-if-you-call-identify-or-alias-with-invalid-inputs).
 :::
 
 ID không khớp sẽ gây ra phân mảnh dữ liệu — xem [Một người dùng xuất hiện dưới nhiều danh tính](#one-user-appears-as-several-persons-in-posthog).
@@ -108,18 +110,14 @@ Instead, separate the two with queries. Every event includes an `environment` pr
 WHERE properties.environment = 'Production'
 ```
 
-### Cấu hình mã ứng dụng \{#configure-your-app-code\}
+### Cấu hình mã nguồn ứng dụng \{#configure-your-app-code\}
 
-1. Lấy `distinct_id` hiện tại từ SDK của PostHog:
+Nếu ứng dụng của bạn yêu cầu đăng nhập cho mỗi lần mua hàng, [hãy xác định người dùng trong PostHog bằng customer user ID của bạn](#match-adaptys-id-to-posthogs). Nếu người dùng có thể thực hiện in-app purchase mà không cần đăng nhập, hãy làm theo các bước sau.
 
-   - **Mỗi lần khởi chạy ứng dụng**, sau `Adapty.activate()` và trước khi có bất kỳ giao dịch mua nào xảy ra. PostHog sẽ gán các sự kiện trước đó cho [một người dùng khác](#one-user-appears-as-several-persons-in-posthog).
-   - **Sau khi PostHog gọi `reset()`**, thường được các ứng dụng chạy khi đăng xuất. `reset()` tạo ra một ID ẩn danh mới và không liên kết nó với người dùng trước, vì vậy nếu dùng giá trị cũ sẽ vẫn trỏ đến người dùng vừa đăng xuất.
-
-2. Truyền giá trị đó vào Adapty bằng `setIntegrationIdentifier()`.
-
-:::note
-Không cần thêm lệnh gọi nào sau khi gọi `identify()` của PostHog. PostHog sẽ gộp người dùng ẩn danh với người dùng đã xác định, nên các sự kiện Adapty cũng được phân giải theo cách tương tự. Xem [Khớp ID của Adapty với PostHog](#match-adaptys-id-to-posthogs).
-:::
+1. Đọc `distinct_id` hiện tại của PostHog mỗi khi khởi động ứng dụng sau khi `Adapty.activate()` hoàn tất, trước lần mua hàng đầu tiên.
+2. Truyền `distinct_id` cho Adapty bằng `setIntegrationIdentifier()`.
+3. Khi người dùng đăng nhập, đọc `distinct_id` hiện tại sau khi PostHog gọi `identify()`. Nếu ứng dụng của bạn có gọi `Adapty.identify()`, hãy chờ lệnh đó thành công trước khi truyền ID cho Adapty.
+4. Khi người dùng đăng xuất, đọc `distinct_id` ẩn danh mới sau khi PostHog gọi `reset()`. Nếu Adapty vẫn còn hồ sơ người dùng đã đăng nhập, hãy gọi `Adapty.logout()` và chờ lệnh đó thành công trước khi truyền ID mới cho Adapty.
 
 <SdkIntegrationNote />
 
@@ -277,7 +275,7 @@ Adapty gửi các sự kiện bạn đã bật trong thẻ **Events** của [tra
 | Tham số | Kiểu | Mô tả |
 | --- | --- | --- |
 | `api_key` | String | **Project API key** PostHog của bạn. |
-| `distinct_id` | String | Xác định người dùng trong PostHog. Adapty sử dụng giá trị đầu tiên tìm thấy — xem [thứ tự ưu tiên distinct ID](#distinct-id-priority). |
+| `distinct_id` | String | Xác định người dùng trong PostHog. Adapty gửi ID đầu tiên khả dụng theo [thứ tự ưu tiên](#distinct-id-priority). |
 | `timestamp` | ISO 8601 date & time | Thời điểm sự kiện xảy ra. Các lần gia hạn và chuyển đổi dùng thử có thể có ngày trong tương lai — xem [Sự kiện xuất hiện trong PostHog trước khi xảy ra](#events-appear-in-posthog-before-they-happen). |
 | `event` | String | Tên bạn đặt trong thẻ **Events**. |
 | `properties` | Object | [Thuộc tính sự kiện](messaging#event-properties) của Adapty, [thuộc tính IP và vị trí](#ip-and-location-properties), và [`$set`](#person-properties). Adapty bỏ qua mọi thuộc tính không có giá trị. |
@@ -286,17 +284,17 @@ Năm thuộc tính chỉ dành cho webhook sẽ không xuất hiện ở đây �
 
 ### Thứ tự ưu tiên Distinct ID \{#distinct-id-priority\}
 
-Adapty sử dụng giá trị đầu tiên mà nó phát hiện được:
+Adapty gửi ID đầu tiên tìm thấy trong hồ sơ người dùng theo thứ tự sau:
 
-| Thứ tự ưu tiên | Giá trị | Được đặt bởi |
+| Thứ tự ưu tiên | Giá trị | Được thiết lập bởi |
 | --- | --- | --- |
 | 1 | `posthog_distinct_user_id` | Lệnh gọi `setIntegrationIdentifier` của bạn |
 | 2 | **Customer User ID** | `Adapty.activate()` hoặc `Adapty.identify()` |
 | 3 | ID hồ sơ nội bộ của Adapty | Adapty, luôn luôn có |
 
-Adapty xác định thứ tự này theo từng sự kiện, không phải theo từng người dùng. Một sự kiện xảy ra trước khi lệnh gọi `setIntegrationIdentifier` của bạn được thực thi sẽ được ghi nhận với ID có thứ tự ưu tiên thấp hơn, và PostHog sẽ ghi lại một người dùng thứ hai cho cùng một người dùng đó.
+Adapty kiểm tra hồ sơ người dùng mỗi lần gửi sự kiện. Nếu Adapty chuyển tiếp giao dịch mua của người dùng ẩn danh trước khi lưu PostHog ID, sự kiện đó sẽ dùng Adapty profile ID làm `distinct_id`. PostHog có thể ghi nhận đây là một người khác cho cùng một người dùng.
 
-Chọn một trong hai cách thiết lập trong [Ghép ID của Adapty với PostHog](#match-adaptys-id-to-posthogs), sau đó đặt giá trị đó trước khi bất kỳ sự kiện nào có thể kích hoạt. Đối với những người dùng đã bị tách, xem [Một người dùng xuất hiện dưới dạng nhiều persons](#one-user-appears-as-several-persons-in-posthog).
+Chọn một trong hai cách thiết lập trong [Khớp ID của Adapty với PostHog](#match-adaptys-id-to-posthogs). Với các person đã bị tách, xem [Một người dùng xuất hiện thành nhiều person](#one-user-appears-as-several-persons-in-posthog).
 
 ### Thuộc tính IP và vị trí \{#ip-and-location-properties\}
 
@@ -352,48 +350,46 @@ Mọi thứ bên trong `$set` đều trở thành thuộc tính **person** của
 
 #### Một người dùng xuất hiện thành nhiều người trong PostHog
 
-PostHog không thể hoàn tác hầu hết các lần tách sau thực tế — xem [Khớp ID của Adapty với PostHog](#match-adaptys-id-to-posthogs).
+Để tránh tình trạng bị phân tách, hãy [khớp ID mà ứng dụng và Adapty gửi đến PostHog](#match-adaptys-id-to-posthogs). Để kết hợp lịch sử sự kiện hiện có, hãy [xác minh cả hai ID trước](#repair-an-existing-split).
 
-##### Tại sao các ID bị phân kỳ
+##### Tại sao các ID bị khác nhau
 
-Mỗi sự kiện Adapty gửi đi đều mang theo `distinct_id` từ hồ sơ người dùng Adapty — xem [Độ ưu tiên Distinct ID](#distinct-id-priority). Adapty đọc giá trị đó tại thời điểm gửi sự kiện, không phải khi app của bạn gọi `setIntegrationIdentifier`. Nếu `distinct_id` của một sự kiện Adapty khác với `distinct_id` nội bộ của lượt cài đặt app, PostHog sẽ gán hai loại sự kiện đó cho hai người dùng khác nhau.
+Mỗi sự kiện Adapty gửi đi đều mang một `distinct_id` từ hồ sơ người dùng Adapty — xem [Thứ tự ưu tiên Distinct ID](#distinct-id-priority). Adapty đọc giá trị đó vào thời điểm gửi sự kiện, không phải khi app của bạn gọi `setIntegrationIdentifier`. Nếu `distinct_id` trong sự kiện Adapty khác với `distinct_id` nội bộ của lượt cài đặt app, PostHog sẽ gán hai loại sự kiện đó cho hai người dùng khác nhau.
 
-Ba nguyên nhân dẫn đến sự không khớp này:
+Nếu người dùng có thể thực hiện in-app purchase mà không cần đăng nhập, hãy xác nhận rằng [app của bạn truyền PostHog ID hiện tại](#configure-your-app-code) trên mỗi nền tảng.
 
-1. **Ứng dụng của bạn chưa gọi `setIntegrationIdentifier` trên một trong các nền tảng.** Adapty sẽ dùng Customer User ID hoặc anonymous profile ID làm giá trị dự phòng. Hãy kiểm tra tất cả các nền tảng bạn đang phát hành.
-2. **Lệnh gọi `setIntegrationIdentifier` xảy ra quá muộn.** Các sự kiện gói đăng ký xảy ra trước lệnh gọi này sẽ mang ID dự phòng.
-3. **ID bạn gửi cho PostHog qua `identify()` khác với ID bạn đặt làm integration identifier.** Adapty chỉ lưu giá trị bạn truyền vào lần cuối và không tự cập nhật. `reset()` của PostHog sẽ tạo một anonymous ID mới, khiến Adapty vẫn giữ ID cũ — vì vậy hãy gọi lại `setIntegrationIdentifier` sau mỗi lần gọi `reset()`.
-
-Sửa cả ba, và PostHog sẽ chỉ ghi nhận một người dùng từ đó trở đi.
+1. **Hồ sơ người dùng chưa có PostHog ID.** Adapty sẽ gửi customer user ID hoặc, nếu ID đó không có, Adapty profile ID.
+2. **Adapty chuyển tiếp sự kiện trước khi lưu PostHog ID vào hồ sơ người dùng.** Từ Adapty SDK 4.9.0 trở đi, SDK gửi ID đến Adapty trong nền và tự động thử lại khi gặp lỗi mạng. Adapty chuyển tiếp sự kiện với ID hiện có trên hồ sơ người dùng tại thời điểm đó.
+3. **Hồ sơ người dùng có PostHog ID cũ.** Sau khi gọi `identify()` hoặc `reset()` của PostHog, hãy kiểm tra xem ứng dụng của bạn có đang truyền `distinct_id` hiện tại vào đúng hồ sơ người dùng Adapty không.
 
 ##### Hợp nhất các user ID khác nhau tại lần gọi identify() đầu tiên \{#merge-diverging-user-ids-at-the-first-identify-call\}
 
-Ứng dụng của bạn chỉ có một cơ hội để hợp nhất các ID khác nhau: **lần gọi đầu tiên** đến `identify()` của PostHog. PostHog sẽ gộp các sự kiện từ lần cài đặt ứng dụng vào người dùng bạn đặt tên trong lần gọi đó, vì vậy hãy dùng ID mà Adapty gửi — xem [Khớp ID của Adapty với PostHog](#match-adaptys-id-to-posthogs). Sau lần gọi đó, PostHog coi lần cài đặt ứng dụng là đã được xác định và từ chối hợp nhất hai người dùng đã được xác định.
+Khi người dùng đăng nhập, hãy truyền ID đăng nhập ổn định của họ trong **lần gọi đầu tiên** tới `identify()` của PostHog. [Gửi cùng ID đó tới Adapty](#match-adaptys-id-to-posthogs). PostHog sẽ gán các sự kiện ẩn danh của ứng dụng cho người dùng có ID đó. Lần gọi `identify()` thứ hai không thể kết hợp lịch sử của hai người dùng đã được xác định.
 
-##### Kiểm tra trường hợp từ chối hợp nhất \{#check-for-a-refused-merge\}
+##### Kiểm tra hợp nhất bị từ chối \{#check-for-a-refused-merge\}
 
-Để xác nhận rằng PostHog đã ghi nhận một người dùng thành hai person riêng biệt, hãy mở [**Data management** > **Ingestion warnings**](https://us.posthog.com/data-management/ingestion-warnings) trong PostHog và tìm lỗi `Refused to merge an already identified user`.
+Để xác nhận rằng PostHog đã ghi nhận một người dùng thành hai người riêng biệt, hãy mở [**Data management** > **Ingestion warnings**](https://us.posthog.com/data-management/ingestion-warnings) trong PostHog và tìm lỗi `Refused to merge an already identified user`.
 
-PostHog cũng chặn việc merge khi ID là một trong các giá trị đã được đặt trước — xem [Khớp ID của Adapty với PostHog](#match-adaptys-id-to-posthogs) để biết danh sách đầy đủ.
+Kiểm tra xem `distinct_id` nào trong hai ID có khớp với [các giá trị được PostHog đặt sẵn](#match-adaptys-id-to-posthogs) không. Nếu một trong hai ID là giá trị đặt sẵn, PostHog sẽ từ chối kết hợp hai lịch sử sự kiện lại với nhau.
 
-##### Khắc phục tình trạng split đã xảy ra \{#repair-an-existing-split\}
+##### Khôi phục một lần phân tách đã xảy ra \{#repair-an-existing-split\}
 
-Không có `identify()` hay `alias()` nào có thể khôi phục sự phân tách sau khi [cửa sổ merge](#merge-diverging-user-ids-at-the-first-identify-call) đã đóng. Chỉ có `$merge_dangerously` của PostHog mới có thể ép buộc việc merge. PostHog ghi chú rằng thao tác này không thể hoàn tác, không có biện pháp bảo vệ, và chỉ dùng để xử lý sự cố một lần duy nhất do lỗi triển khai.
+Mở tab **Distinct IDs** trên hồ sơ của từng người dùng trong PostHog. Xác nhận rằng cả hai hồ sơ đều thuộc cùng một người dùng và chọn hồ sơ nào cần giữ lại. Trên hồ sơ còn lại, kiểm tra **Merge restrictions** dưới distinct ID. Nếu PostHog chấp nhận ID đó là alias, hãy gọi [`alias()`](https://posthog.com/docs/product-analytics/identify#alias) để liên kết nó với người dùng bạn muốn giữ.
 
-Bạn gửi nó dưới dạng một event thay vì một cài đặt, và nó chỉ định hai person. Chiều hướng xác định person nào sẽ tồn tại:
+Nếu PostHog chặn alias, bạn có thể gửi sự kiện `$merge_dangerously` như một thao tác sửa lỗi một lần. **Hành động này không thể hoàn tác.** PostHog sẽ bỏ qua các kiểm tra thông thường, vì vậy hãy xác minh cả hai ID trước khi gửi sự kiện.
 
 | Trường | Giá trị |
 | --- | --- |
-| `distinct_id` | Người dùng tồn tại sau khi merge |
-| `properties.alias` | Người dùng bị merge vào — các sự kiện và `distinct_id` của họ sẽ chuyển sang người dùng tồn tại |
+| `distinct_id` | Một distinct ID từ hồ sơ người dùng bạn muốn giữ lại |
+| `properties.alias` | Một distinct ID từ hồ sơ người dùng kia. PostHog sẽ chuyển các sự kiện và ID của hồ sơ đó sang hồ sơ bạn giữ lại. |
 
-Hãy quyết định bên nào tồn tại trước khi gửi bất kỳ thứ gì. Hồ sơ người dùng Adapty lưu lịch sử gói đăng ký, còn hồ sơ người dùng trong app lưu hành vi in-app. Hãy chạy thử với một người dùng duy nhất và kiểm tra kết quả trước khi xử lý hàng loạt. Tài liệu [How to merge users](https://posthog.com/docs/product-analytics/identify#how-to-merge-users) của PostHog có payload cho từng SDK của họ.
+Hãy xác minh kết quả cho một người dùng trước khi gửi sự kiện cho các người dùng khác. Trang [How to merge users](https://posthog.com/docs/product-analytics/identify#how-to-merge-users) của PostHog có các ví dụ payload cụ thể.
 
 #### Doanh thu trong PostHog không khớp với Adapty Analytics \{#revenue-in-posthog-doesnt-match-adapty-analytics\}
 
-Adapty và PostHog xử lý cùng một sự kiện theo những cách khác nhau. Những khác biệt này là nguyên nhân chính của hầu hết mọi sự không khớp.
+Adapty và PostHog xử lý cùng một sự kiện theo những cách khác nhau. Những khác biệt này giải thích hầu hết mọi sự không khớp.
 
-- **Mỗi sự kiện Adapty đều mang theo ba giá trị doanh thu, tương ứng với ba tùy chọn trong [Cách gửi dữ liệu doanh thu](#configure-adapty).** Đây là cách chúng ánh xạ sang các thuộc tính PostHog:
+- **Mỗi sự kiện Adapty đều mang theo ba giá trị doanh thu, tương ứng với ba tùy chọn trong mục [Cách gửi dữ liệu doanh thu](#configure-adapty).** Dưới đây là cách chúng ánh xạ sang các thuộc tính PostHog:
 
   | Adapty Analytics | Thuộc tính sự kiện (Bằng USD) | Thuộc tính sự kiện (Bằng tiền tệ của người mua) |
   | --- | --- | --- |

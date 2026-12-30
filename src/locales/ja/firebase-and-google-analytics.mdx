@@ -32,38 +32,40 @@ Adapty はユーザーを `subscription_state`（`subscribed`、`active_trial`�
 
 ## インテグレーションの仕組み \{#how-the-integration-works\}
 
-1. ユーザーが初めてアプリを開くと、Firebase SDK はインストールに対して一意の識別子（**Firebase App Instance ID**）を生成します。Firebase と Google Analytics はこの ID を使って、各イベントの発生元となるインストールを特定します。
-2. アプリは Firebase App Instance ID を Adapty の SDK に渡します。Adapty はユーザーのプロファイルをこの Firebase インストールに紐づけます。
-3. ユーザーが購入を行うと、Adapty のサーバーは Firebase App Instance ID を付与したうえで、イベントを Firebase にサーバー間通信で転送します。このデータのやり取りはアプリの外部で行われます。
-4. Firebase は購入をインストールと照合するため、ユーザーがアプリ内で行ったその他のアクティビティと並べて購入状況を確認できます。
+1. ユーザーが初めてアプリを開くと、Firebase SDK がインストールの一意の識別子（**Firebase App Instance ID**）を生成します。Firebase と Google Analytics は、App Instance ID を使ってすべてのイベントをインストールに紐付けます。
+2. アプリが Firebase App Instance ID を Adapty の SDK に渡します。Adapty はユーザーのプロファイルをこの Firebase インストールに連携します。
+3. ユーザーが購入を行うと、Adapty のサーバーが Firebase App Instance ID を付けてイベントを Firebase にサーバー間で転送します。このデータのやり取りはアプリの外部で行われます。
+4. Firebase が購入をインストールに紐付けるため、購入データをアプリ内のその他のユーザー行動と合わせて確認できます。
 
 :::note
-Firebase App Instance ID はデバイス固有の情報です。同じ Adapty ユーザーが別のデバイスでアプリを開くと、新しい Firebase ID が以前の ID を上書きします。デバイスをまたいでユーザーを特定し続けるには、[カスタマーユーザー ID](identifying-users) を使用してください。
+Firebase App Instance ID はデバイス固有の識別子です。同じ Adapty プロファイルに対して、2台目のデバイスから Firebase ID が送信されると、Adapty はそのプロファイルの ID を新しいものに置き換えます。複数のデバイスをまたいでユーザーを識別するには、各デバイスで同じ [カスタムユーザー ID](identifying-users) を渡してください。
 :::
 
-### Web購入（StripeおよびPaddle） \{#web-purchases-stripe-and-paddle\}
+### ウェブ購入（StripeおよびPaddle） \{#web-purchases-stripe-and-paddle\}
 
-StripeまたはPaddleの購入がFirebaseに連携されるのは、購入者がモバイルアプリを**先に**起動した場合のみです。Web購入が発生する**前に**、Firebase App Instance IDが設定されている必要があります。
+StripeまたはPaddleの購入をFirebaseに転送するには、AdaptyはバイヤーのプロファイルにFirebase App Instance IDが必要です。ウェブチェックアウトではこのIDが提供されません。バイヤーがチェックアウトを開始する前に、[アプリ起動時](#configure-your-app-code)にモバイルアプリからIDを渡してください。
 
-App StoreおよびPlay Storeの購入では、この処理は自動的に行われます。これらはモバイルアプリ内で、[`setIntegrationIdentifier`](#configure-your-app-code)の呼び出しと同時に行われるため、購入が発生した時点でFirebase IDが存在します。
+同じ要件はApp StoreおよびGoogle Playの購入にも適用されます。Adapty SDK 4.9.0以降、`setIntegrationIdentifier`はSDKがIDをキューに入れた時点で成功を報告します。SDKはバックグラウンドでAdaptyにIDを送信し、ネットワークエラー時は自動的に再試行します。
 
-Stripe と Paddle の購入はアプリ外（ウェブ）で発生します。モバイルアプリは起動時に `setIntegrationIdentifier` を呼び出す必要があります — ウェブ購入が実行される前に。そうしないと、Adapty には紐付けるIDがなく、購入が Firebase に届きません。
+プロファイルにIDが設定されていない状態でAdaptyが購入を転送しようとした場合、Adaptyはそのイベントをスキップします。IDが保存された後、Adaptyはイベントを自動的に再送しません。
 
 ### 制限事項 \{#limitations\}
 
-- **Google Ads のアトリビューションツールではありません。** このインテグレーションは Adapty イベントを Firebase および Google Analytics に送信するためのものです。Google Ads キャンペーン（UAC / ユニバーサルアプリキャンペーン）へのアプリインストールのアトリビューションや、有料トラフィックとオーガニックトラフィックの区別には対応していません。インストールのアトリビューションには、Adapty の組み込み機能である [Adapty アトリビューション](adapty-user-acquisition) をご利用ください。
-- **過去のイベントはユーザーの初回起動時に Firebase に届きます。** Adapty は、インテグレーションを有効化する前に処理したイベントを再送信しません。ただし、既存のサブスクライバーが Adapty SDK を含むビルドを初めて起動した場合、Adapty はそのユーザーのストア履歴全体を取り込み、通常のイベントと同様に転送します。Firebase は初回購入、更新、トライアルコンバージョン、買い切り購入をすべて GA4 の `purchase` イベントにマッピングするため、Adapty は遡及された更新をそれぞれ収益付きで送信します。（過去のデータは Adapty の [S3](s3-exports) / [GCS](google-cloud-storage) エクスポートにも保存されていますが、Firebase へのインポートはこのインテグレーションの対象外です。）
-- **Web のみの購入者は Firebase に届きません。** Adapty はモバイルアプリが設定した Firebase App Instance ID を使って購入を Firebase に転送します。アプリをインストールしていない購入者には ID がないため、その購入は Firebase に届きません。詳細は上記の [Web 購入（Stripe と Paddle）](#web-purchases-stripe-and-paddle) をご覧ください。Web トラッキングには [FunnelFox の Firebase インテグレーション](https://funnelfox.com/docs/integrations/subscription-management/adapty) または Google Analytics の Web データストリームの利用を検討してください。
-- **Web 購入はストア固有の制限を継承します。** 詳細は [Stripe インテグレーションの制限事項](stripe#current-limitations) および [Paddle インテグレーションの制限事項](paddle#current-limitations) をご覧ください。
+- **Google Ads のアトリビューションツールではありません。** このインテグレーションは Adapty イベントを Firebase および Google Analytics に送信して分析に活用するものです。Google Ads キャンペーン（UAC / ユニバーサルアプリキャンペーン）へのアプリインストールのアトリビューションや、有料トラフィックとオーガニックトラフィックの分離は行いません。インストールのアトリビューションを設定するには、[Adapty Attribution](adapty-user-acquisition) を設定してください。
+- **過去のイベントはユーザーの初回起動時に Firebase に届きます。** インテグレーションを有効化する前に処理されたイベントを Adapty が再送することはありません。ただし、既存のサブスクライバーが Adapty SDK を組み込んだビルドを初めて起動すると、Adapty はそのユーザーのストア履歴をすべて取り込み、通常のイベントと同様に転送します。Firebase は初回購入・更新・トライアルコンバージョン・買い切り購入をすべて GA4 の `purchase` イベントにマッピングするため、Adapty はバックフィルされた更新に収益を付けて送信します。（過去のデータは Adapty の [S3](s3-exports) / [GCS](google-cloud-storage) エクスポートにも存在しますが、Firebase へのインポートはこのインテグレーションの対象外です。）
+- **Web のみの購入者は Firebase に届きません。** Adapty はモバイルアプリが設定した Firebase App Instance ID を通じて購入を Firebase に転送します。アプリをインストールしていない購入者には ID がないため、その購入は Firebase に届きません。詳細は上記の [Web 購入（Stripe と Paddle）](#web-purchases-stripe-and-paddle) を参照し、Web トラッキングには [FunnelFox の Firebase インテグレーション](https://funnelfox.com/docs/integrations/subscription-management/adapty) または Google Analytics の Web データストリームの利用を検討してください。
+- **Web 購入はストア固有の制限を引き継ぎます。** [Stripe インテグレーションの制限](stripe#current-limitations) および [Paddle インテグレーションの制限](paddle#current-limitations) を参照してください。
 
 ## セットアップ手順 \{#setup-instructions\}
 
-### Firebase を設定する \{#configure-firebase\}
+### Firebase の設定 \{#configure-firebase\}
 
-1. [Firebase Console](https://console.firebase.google.com/) を開き、プロジェクトを選択または作成します。サンドボックスイベントを本番のアナリティクスに混入させないために、開発ビルド用には別の Firebase プロジェクトを使用してください。
-2. プロジェクトを Google Analytics プロパティにリンクします。Firebase ではプロジェクト作成時にリンクを促しますが、後から **Project settings** > **Integrations** > **Google Analytics** で追加することもできます。
+開発ビルドのイベントが本番のアナリティクスに混入しないよう、Adapty のテストアプリを別のテスト用 Firebase プロジェクトに接続してください。テストアプリの[インテグレーション設定](#configure-adapty)に、テストプロジェクトの Firebase アプリ ID と API シークレットを入力します。開発ビルドには、そのテスト用 Firebase プロジェクトと Adapty テストアプリのパブリック SDK キーを設定してください。
 
-    <ZoomImage id="firebase-analytics-integration-settings.webp" width="700px" alt="Adapty ダッシュボードの Firebase インテグレーション設定ページ" />
+1. [Firebase Console](https://console.firebase.google.com/) を開き、プロジェクトを選択または作成します。
+2. プロジェクトを Google Analytics プロパティに連携します。Firebase はプロジェクト作成時にプロンプトを表示します。または後から **Project settings** > **Integrations** > **Google Analytics** で追加できます。
+
+    <ZoomImage id="firebase-analytics-integration-settings.webp" width="700px" alt="Adapty Dashboard Firebase integration settings page" />
 
 3. **Project settings** > **General** > **Your apps** で、リリースするプラットフォーム（iOS / Android / Web）ごとにエントリを追加します。Stripe と Paddle の場合は Web アプリのエントリを追加してください（どちらもネイティブアプリタイプはありません）。各エントリには一意の **Firebase App ID** と、Google Analytics 上の対応するデータストリームが生成されます。セットアップ時に、この ID を Adapty の Firebase インテグレーション設定に貼り付けます。
 
@@ -111,9 +113,9 @@ Stripe と Paddle の購入はアプリ外（ウェブ）で発生します。�
 アプリに <InlineTooltip tooltip="Firebase SDK">[iOS](https://firebase.google.com/docs/ios/setup)、[Android](https://firebase.google.com/docs/android/setup)、[Flutter](https://firebase.google.com/docs/flutter/setup)、[Unity](https://firebase.google.com/docs/unity/setup)、[React Native](https://rnfirebase.io/)、[Capacitor](https://github.com/capawesome-team/capacitor-firebase)</InlineTooltip> が含まれていることを確認してください。
 :::
 
-Adaptyが各イベントに**Firebase App Instance ID**を含める必要があります。これがないとFirebaseにデータが届きません（`MISSING_INTEGRATION_ID`）。
+AdaptyはFirebaseにイベントを送信するために、各イベントに**Firebase App Instance ID**を含める必要があります（含まれていない場合は`MISSING_INTEGRATION_ID`が発生します）。
 
-`FirebaseApp.configure()`と`Adapty.activate()`の後、Firebase SDKにApp Instance IDを問い合わせ、`setIntegrationIdentifier`経由でAdaptyに渡してください。この処理は購入フローの前に、アプリ起動ごとに1回実行してください。
+アプリ起動時にFirebaseを初期化してAdaptyをアクティブ化してください。ユーザーが購入を行う前に、FirebaseからApp Instance IDを取得し、`setIntegrationIdentifier()`でAdaptyに渡してください。
 
 <SdkIntegrationNote />
 
@@ -258,18 +260,24 @@ AdaptyがアプリからFirebase App Instance IDを受信したことを確認�
 
 1. テストデバイスでアプリを開きます。
 2. テストユーザーのIDを確認します：
-   - アプリで[カスタマーユーザーID](identifying-users)を設定している場合は、テストアカウントでサインインし、そのアカウントのカスタマーユーザーIDをコピーします。
-   - アプリでカスタマーユーザーIDを設定していない場合は、アプリコード内で `getProfile` を呼び出し、結果からプロファイルIDをコピーします。
-3. Adapty ダッシュボードで **Profiles & Segments** > **Profiles** を開きます。コピーしたIDを[検索](profiles-crm#finding-users)し、プロファイルをクリックします。
-4. **Attributes** セクションで **Firebase** を確認します。**App instance ID** と、アプリが `setIntegrationIdentifier` に渡した値を比較してください。**Firebase** が表示されていない場合、AdaptyはIDを受信できていません。その場合は、[アプリコード内の呼び出し](#configure-your-app-code)を確認してください。
+   - アプリに[カスタマーユーザーID](identifying-users)が設定されている場合は、テストアカウントでサインインし、そのカスタマーユーザーIDをコピーします。
+   - カスタマーユーザーIDが設定されていない場合は、アプリのコード内で`getProfile`を呼び出し、結果からプロファイルIDをコピーします。
+3. Adapty ダッシュボードで、**Profiles & Segments** > **Profiles** を開きます。コピーしたIDで[検索](profiles-crm#finding-users)し、プロファイルをクリックします。
+4. **Attributes** > **Firebase** の下で、**App instance ID** とアプリが`setIntegrationIdentifier`に渡した値を比較します。
 
-イベントが流れているかを確認する最も早い方法はFirebase DebugViewです：
+**Firebase** が表示されていない場合、そのプロファイルにはIDが保存されていません。Adapty SDK 4.9.0以降、SDKはバックグラウンドでIDをAdaptyに送信し、ネットワークエラーが発生した場合は自動的に再試行します。再試行のための時間を確保するため、デバイスがオンラインの状態でアプリを開いたままにしてください。その後、Adapty ダッシュボードのプロファイルページを更新してください。
 
-1. テストデバイスで[Firebase デバッグモードを有効にして](https://firebase.google.com/docs/analytics/debugview#enable_debug_mode)アプリを起動する。
-2. サンドボックス購入、またはAdapty ダッシュボードで有効にしたイベントをトリガーする。
-3. Firebase Console > **Analytics** > **DebugView** を開く。数秒以内にすべてのパラメーターとともにイベントが表示される。
+それでもIDが見つからない場合や、テストデバイスのIDと異なる場合は、テストユーザーのプロファイルを開いているかどうかを確認してください。また、[アプリがそのプロファイルのFirebase App Instance IDを渡しているか](#configure-your-app-code)を確認してください。
 
-標準レポート（Realtime、Reports、オーディエンスなど）は、レポートの種類に応じて数分から24時間以内に反映されます。リアルタイムで確認できるのはDebugViewのみです。
+イベントが正しく配信されているかを確認するには、まずデバイス上のビルドが[Adaptyテストアプリおよびテスト用Firebaseプロジェクト](#configure-firebase)に接続されていることを確認してください。
+
+1. [Firebase インテグレーション設定](#configure-adapty)を開きます。**Events** カードで、テストデバイスのプラットフォームを選択してください。有効になっているイベントを見つけ、その **Sent as** の名前を確認してください。
+2. テストデバイスでそのイベントをトリガーします。たとえば、**Trial started** が有効になっている場合は、サンドボックスで無料トライアルを開始してください。
+3. 少なくとも5分待ちます。アプリが Firebase App Instance ID を Adapty に渡す時間を確保するため、Adapty は Firebase へのデリバリーを遅延させます。
+4. Adapty ダッシュボードで [**Event feed**](event-feed) を開き、テストイベントを見つけます。Firebase が [**Delivered** 列](event-statuses)に表示されているはずです。
+5. Google Analytics のテストプロパティで [**Reports** > **Realtime**](https://developers.google.com/analytics/devguides/collection/protocol/ga4/verify-implementation?client_type=firebase) を開きます。**Event count by Event name** カードに、ステップ1で確認した名前が表示されているはずです。
+
+**リアルタイム**レポートで、Google Analytics がイベントを受信したことを確認できます。標準レポートには、Adapty からのイベントが反映されるまで時間がかかる場合があります。
 
 ## レポートやオーディエンスでサブスクリプションデータを活用する \{#use-subscription-data-in-reports-and-audiences\}
 
@@ -320,9 +328,9 @@ Adapty はテキスト値を 100 文字に切り詰めます。ID は常にそ�
 
 ### Firebaseにイベントが表示されない \{#events-dont-appear-in-firebase\}
 
-- Firebase App Instance IDが**最初の購入が行われる前に**設定されていることを確認してください。Firebase IDのないイベントはFirebaseに届かず、エラーが発生します。AdaptyがIDを持っているかどうかを確認するには、[インテグレーションの確認](#verify-the-integration)で説明しているように、ユーザーのプロファイルを開いてください。プロファイルには、AdaptyがIDを受け取った日時は表示されません。
-- FirebaseコンソールでリンクされているGoogle Analyticsプロパティがデータストリームと一致していることを確認してください。
-- Adaptyに設定されている認証情報（ID + シークレット）がプラットフォームと一致していることを確認してください。
+- [ユーザーのプロファイル](#verify-the-integration)でFirebase App Instance IDを確認してください。Adaptyがイベントを転送しようとした時点でプロファイルにIDがなかった場合、Adaptyはそのイベントをスキップします。AdaptyがIDを受け取った時刻はプロファイルに表示されません。
+- Firebase ConsoleでリンクされているGoogle Analyticsプロパティがデータストリームと一致していることを確認してください。
+- Adaptyに設定されている認証情報（ID＋シークレット）がプラットフォームと一致していることを確認してください。
 
 ### `access_level_updated` がイベントフィードでスキップと表示される \{#access_level_updated-shows-as-skipped-in-the-event-feed\}
 
@@ -330,7 +338,7 @@ Adapty はテキスト値を 100 文字に切り詰めます。ID は常にそ�
 
 ### サンドボックスイベントが本番データを汚染する \{#sandbox-events-pollute-production-data\}
 
-Adapty はサンドボックスと本番のトランザクションを同じ Firebase プロジェクトに転送します。[Firebase の設定](#configure-firebase) を参照してください — 開発ビルド用に別の Firebase プロジェクトを使うことで、この問題を完全に回避できます。
+各プラットフォームで、Adapty はサンドボックスと本番のトランザクションを同じ Firebase プロジェクトに転送します。ビルドが本番の Adapty アプリに接続している場合、そのビルドからのサンドボックスイベントは本番の Firebase プロジェクトに届きます。開発用ビルドには、[別の Adapty テストアプリをテスト用 Firebase プロジェクトに接続してください](#configure-firebase)。
 
 ### StoreKit 2 アプリでは Firebase が収益を過小計上する \{#firebase-undercounts-revenue-for-storekit-2-apps\}
 
@@ -342,11 +350,11 @@ Firebase は StoreKit 1 のすべての購入に対して `in_app_purchase` イ�
 
 ### Adapty アナリティクスと Firebase の数値が一致しない \{#adapty-analytics-and-firebase-numbers-diverge\}
 
-- **StoreKit 2**: 最も大きな原因です。[Firebase が StoreKit 2 アプリの収益を過少計上する](#firebase-undercounts-revenue-for-storekit-2-apps)をご覧ください。
-- **SDK の導入状況**: Firebase は、Firebase App Instance ID を送信するアプリからのイベントのみをカウントします。古いアプリバージョンはその呼び出しを行いません。Adapty はそれらのユーザーもカウントしますが、Firebase はカウントしません。
-- **サンドボックスイベント**: Adapty はサンドボックストランザクションも Firebase に転送します。開発ビルドを分離するために、別の Firebase プロジェクトを使用してください。
-- **初回起動時の履歴インポート**: 既存のサブスクライバーが Adapty SDK を含むビルドを初めて起動すると、Adapty はそのユーザーのストア履歴全体を Firebase に転送し、過去のすべての更新を収益付きの GA4 `purchase` として送信します。Firebase は該当期間において Adapty よりもはるかに多くの収益を報告する場合があります。[制限事項](#limitations)をご覧ください。
-- **サンプリング**: Google Analytics Explorations は大規模なデータセットをサンプリングします。サンプリングなしのカウントを確認するには、リアルタイムビューまたは標準レポートをご確認ください。
+- **StoreKit 2**: 最大の原因です。詳細は[StoreKit 2アプリでFirebaseが収益を過小計上する](#firebase-undercounts-revenue-for-storekit-2-apps)を参照してください。
+- **SDK導入状況**: FirebaseはFirebase App Instance IDを送信するアプリのイベントのみをカウントします。古いバージョンのアプリはその呼び出しを行いません。Adaptyはそれらのユーザーをカウントしますが、Firebaseはカウントしません。
+- **サンドボックスイベント**: AdaptyはサンドボックスのトランザクションをFirebaseに転送します。開発用ビルドの場合は、[Adaptyのテストアプリを別のテスト用Firebaseプロジェクトに接続してください](#configure-firebase)。
+- **初回起動時の履歴インポート**: 既存のサブスクライバーがAdapty SDKを含むビルドを初めて起動すると、Adaptyはそのユーザーのストア履歴全体をFirebaseに転送し、過去のすべての更新をGA4の`purchase`イベントとして収益付きで送信します。その結果、対象期間においてFirebaseがAdaptyよりもはるかに多い収益を報告する場合があります。詳細は[制限事項](#limitations)を参照してください。
+- **サンプリング**: Google Analytics Explorationsは大規模なデータセットをサンプリングします。サンプリングなしのカウントを確認するには、リアルタイムビューまたは標準レポートを確認してください。
 
 ### カスタムイベント名が Google Analytics に拒否される \{#custom-event-names-are-rejected-by-google-analytics\}
 

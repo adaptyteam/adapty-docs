@@ -1,11 +1,10 @@
 ---
 title: "AppsFlyer"
-description: "将 Adapty 订阅事件发送到 AppsFlyer，并将 AppsFlyer 归因数据回传至 Adapty。"
+description: "将 Adapty 订阅事件发送至 AppsFlyer，并将 AppsFlyer 归因数据回传至 Adapty。"
 metadataTitle: "AppsFlyer | Adapty 文档"
 ---
 
 import AccessLevelUpdatedEventFeed from '@site/src/locales/zh/reusable/AccessLevelUpdatedEventFeed.mdx';
-import SdkIntegrationNote from '@site/src/locales/zh/reusable/SdkIntegrationNote.mdx';
 import SandboxExclusion from '@site/src/locales/zh/reusable/SandboxExclusion.mdx';
 
 Adapty 与 [AppsFlyer](https://www.appsflyer.com/) 双向交换数据。AppsFlyer 告知 Adapty 每位用户来自哪个推广活动；Adapty 则将用户的付费行为——购买、续订、试用和退款，以及相关的收入和产品详情——回传给 AppsFlyer。
@@ -26,18 +25,18 @@ Adapty 与 [AppsFlyer](https://www.appsflyer.com/) 双向交换数据。AppsFlye
 Adapty 从 AppsFlyer 接收归因数据，并将订阅事件回传给 AppsFlyer。两者都依赖同一个值：**AppsFlyer ID**，这是 AppsFlyer 在你的应用首次启动时生成的字符串。
 
 1. 当用户安装您的应用时，AppsFlyer SDK 会为其分配一个唯一 ID。
-2. 您的应用将该 ID 传递给 Adapty，Adapty 会将其作为 `appsflyer_id` 存储在用户画像中。
-3. 您的应用还会将 AppsFlyer 的归因数据传递给 Adapty，Adapty 将其保存在同一用户画像中。
-4. 之后，当用户触发订阅事件（例如开始试用或购买产品）时，Adapty 的服务器会使用相同的 `appsflyer_id` 通过 AppsFlyer 的 S2S API 推送该事件。
-5. AppsFlyer 将该 ID 与已归因的安装进行匹配，使该购买继承对应安装的广告系列和媒体来源信息。
+2. 您的应用将该 ID 传递给 Adapty，Adapty 会将其作为 `appsflyer_id` 存储在用户的用户画像中。
+3. 您的应用将 AppsFlyer 的归因数据传递给 Adapty。Adapty 会为该用户画像[选择一个归因来源](attribution-integration#select-a-single-attribution-source)。
+4. 当 Adapty 通过 AppsFlyer 的 S2S API 转发订阅事件时，用户画像中必须包含 `appsflyer_id`。若没有该 ID，Adapty 将跳过该事件。
+5. AppsFlyer 将该 ID 与已归因的安装记录进行匹配，从而使购买事件继承该安装所对应的广告活动和媒体来源信息。
 
 ## 设置说明 \{#setup-instructions\}
 
 在开始之前：
 
-- **确认您的 AppsFlyer 套餐支持 S2S 应用内事件。** AppsFlyer 入门级 **Zero** 套餐不支持此功能：其 API 会对 Adapty 发送的每个事件返回 `403 Forbidden`。
+- **确认您的 AppsFlyer 套餐支持 S2S 应用内事件。** AppsFlyer 的入门级 **Zero** 套餐不支持此功能：其 API 会对 Adapty 发送的每个事件返回 `403 Forbidden`。
 - **在应用中集成 AppsFlyer SDK。** 该集成所依赖的 AppsFlyer ID 只有在 SDK 初始化后才会生成。仅靠服务端集成无法产生此 ID。
-- **关闭所有其他归因集成。** Adapty 每个用户画像只接受一个归因来源，且无法覆盖已有的值。在 iOS 上，非自然流量的 [Apple Ads 归因](apple-search-ads) 始终优先——详见[选择单一归因来源](attribution-integration#select-a-single-attribution-source)。
+- **仅从 AppsFlyer 发送安装归因数据。** Adapty 只能在用户画像创建后的 15 分钟内替换归因信息。在 iOS 上，[Apple 广告归因](apple-search-ads)可能会优先生效。详见[选择单一归因来源](attribution-integration#select-a-single-attribution-source)。
 
 ### 在 AppsFlyer 中创建 S2S 令牌 \{#create-an-s2s-token-in-appsflyer\}
 
@@ -110,11 +109,10 @@ App Store 审核和 TestFlight 购买属于沙盒交易，即使它们运行在�
 
 ### 配置应用代码 \{#configure-your-app-code\}
 
-1. 在 AppsFlyer SDK 中注册转化回调。iOS 上实现 `AppsFlyerLibDelegate` 协议，Android 上实现 `AppsFlyerConversionListener` 接口，Unity 上实现 `IAppsFlyerConversionData` 接口。React Native 和 Flutter 上则向 `onInstallConversionData` 方法传入处理器。
-2. 等待 AppsFlyer 调用该回调。AppsFlyer 在自己的服务器上进行归因，因此结果会异步返回到应用，而不是在启动时立即可用。SDK 在每次后续会话中也会再次调用该回调。
-3. 在回调内部，通过 `getAppsFlyerUID` 读取用户的 AppsFlyer ID，并通过 `setIntegrationIdentifier()` 将其传给 Adapty。只有提供了该值，Adapty 的事件才能正确关联到对应的 AppsFlyer 用户。
-4. 在同一回调内，通过 `updateExternalAttribution()` 将 AppsFlyer 的归因数据传给 Adapty。这样 Adapty 就能知道是哪个广告活动带来了该安装。该方法在 SDK 4.1 版本之前名为 `updateAttribution()`。
-5. 使用 `await Adapty.identify()`，而不是与第 3、4 步并行执行。Adapty 在激活时会创建匿名用户画像，待 `identify()` 完成后再切换到已识别的用户画像。在切换过程中设置的 `appsflyer_id` 不一定能在切换后保留。
+1. 在 AppsFlyer SDK 中注册转化回调。iOS 端实现 `AppsFlyerLibDelegate` 协议，Android 端实现 `AppsFlyerConversionListener` 接口，Unity 端实现 `IAppsFlyerConversionData` 接口。React Native 和 Flutter 端则向 `onInstallConversionData` 方法传入处理器。
+2. 等待 AppsFlyer 触发该回调。AppsFlyer 在自己的服务器上归因每次安装，因此结果是异步返回的，而非在启动时立即可用。SDK 会在每个新会话时再次调用该回调。在发送 ID 或归因数据之前，请等待 `Adapty.activate()` 完成。如果 `Adapty.identify()` 正在执行，也需等待其成功。
+3. 在回调内部，从 AppsFlyer SDK 中读取用户的 AppsFlyer ID。Unity 端调用 `getAppsFlyerId`，iOS、Android、React Native 和 Flutter 端调用 `getAppsFlyerUID`。使用 `setIntegrationIdentifier()` 将该 ID 传递给 Adapty。Adapty 需要此 ID 才能为正确的 AppsFlyer 用户发送事件。
+4. 在同一回调内，使用 `updateExternalAttribution()` 将 AppsFlyer 的归因数据传递给 Adapty。归因数据用于标识产生本次安装的营销活动。该方法在 Adapty SDK 4.1 之前名为 `updateAttribution()`。
 
 完整的调用顺序，请参阅 [iOS](ios-sdk-call-order)、[Android](android-sdk-call-order)、[React Native](react-native-sdk-call-order)、[Flutter](flutter-sdk-call-order)、[Unity](unity-sdk-call-order)、[Capacitor](capacitor-sdk-call-order) 和 [Kotlin Multiplatform](kmp-sdk-call-order) SDK 的相关文档。
 
@@ -252,7 +250,7 @@ Adapty 的事件不会出现在你应用的 AppsFlyer SDK 调试日志中。Adap
 
 ## AppsFlyer 事件结构 \{#appsflyer-event-structure\}
 
-Adapty 针对每个事件向 `https://api3.appsflyer.com/inappevent/{app_id}` 发送一次 POST 请求，并在 `authentication` 请求头中携带 S2S token。API 2 使用 `https://api2.appsflyer.com/inappevent/{app_id}`。
+Adapty 会针对每个事件向 `https://api3.appsflyer.com/inappevent/{app_id}` 发送一次 POST 请求，并在 `authentication` 请求头中携带 S2S token。对于 API 2，Adapty 会将请求发送至 `https://api2.appsflyer.com/inappevent/{app_id}`，并在 `authentication` 请求头中携带 Dev key。
 
 ```json showLineNumbers
 {
@@ -335,21 +333,23 @@ Adapty 针对每个事件向 `https://api3.appsflyer.com/inappevent/{app_id}` �
 
 首先打开 [**Event feed**](event-feed)。投递失败时会显示 AppsFlyer 返回的错误信息。以下原因涵盖了大多数情况：
 
-- **用户画像中没有 `appsflyer_id`。** 请确认您的应用在所有目标平台上都调用了 `getAppsFlyerUID`，并将结果传入 `setIntegrationIdentifier`——详见[配置应用代码](#configure-your-app-code)。
-- **该平台的应用 ID 缺失。** AppsFlyer 通过 ID 识别每个应用，缺少 ID 时 Adapty 不会发送任何事件。iOS 事件需要在集成页面填写 **iOS app ID**；Android 事件需要在 **App settings** > **Google Play** 中填写包名——详见[配置 Adapty](#configure-adapty)。
-- **iOS App ID 包含了 `id` 前缀。** AppsFlyer 会拒绝带有该前缀的 iOS 事件。请在 **iOS app ID** 字段中仅填写数字部分——详见[填写 Bundle ID 和 Apple App ID](app-store-connection-configuration#enter-the-bundle-id-and-apple-app-id)。
-- **购买是沙盒交易，但 Sandbox 密钥为空。** 详见[将沙盒数据与生产环境隔离](#keep-sandbox-data-out-of-production)。
+- **用户画像中没有 `appsflyer_id`。** 从 Adapty SDK 4.9.0 开始，SDK 会在后台自动将 ID 发送给 Adapty，遇到网络错误时也会自动重试。如需测试投递情况，请在测试设备联网时保持应用处于打开状态，然后在 Adapty 看板中刷新[测试用户的用户画像](profiles-crm)。如果 ID 缺失或与 AppsFlyer SDK 的值不一致，请核实[该用户画像中应用传递的是哪个 ID](#configure-your-app-code)。
+
+  Adapty 不会自动重发因用户画像缺少 ID 而跳过的事件。ID 匹配后，请[触发新的沙盒购买](#verify-the-integration)。
+- **该平台的应用 ID 缺失。** AppsFlyer 通过 ID 来识别每个应用，没有 ID Adapty 什么都不会发送。iOS 事件需要在集成页面填写 **iOS app ID**；Android 事件需要在 **App settings** > **Google Play** 中填写包名——详见[配置 Adapty](#configure-adapty)。
+- **iOS App ID 包含 `id` 前缀。** AppsFlyer 会拒绝带有该前缀的 iOS 事件 ID。在 **iOS app ID** 中，只需填写数字部分——详见[输入 Bundle ID 和 Apple App ID](app-store-connection-configuration#enter-the-bundle-id-and-apple-app-id)。
+- **该购买是沙盒交易，且 Sandbox key 为空。** 请参阅[将沙盒数据与生产环境隔离](#keep-sandbox-data-out-of-production)。
 - **该事件在 **Events** 卡片中已被关闭。**
 
-成功投递并不代表 AppsFlyer 会保留该事件。只要请求格式正确，AppsFlyer 就会返回 `200 OK`，但如果 `appsflyer_id` 与任何真实安装均不匹配，该事件将被直接丢弃。
+AppsFlyer 成功接收事件不代表它会保留该事件。对于任何格式正确的请求，AppsFlyer 都会返回 `200 OK`，但随后会丢弃那些 `appsflyer_id` 与任何真实安装不匹配的事件。
 
-#### 购买记录显示为自然量 \{#purchases-show-up-as-organic\}
+#### 购买显示为自然流量 \{#purchases-show-up-as-organic\}
 
-每个 `appsflyer_id` 对应一次安装，携带该 ID 的所有事件都会继承该安装的归因信息——即产生该安装的广告系列，若为自然安装则无归因。AppsFlyer 需要 20–30 秒乃至更长时间才能完成新安装的归因。在此之前到达的事件无法继承任何归因，因此 AppsFlyer 会将其标记为未归因的自然量。
+每个 `appsflyer_id` 对应一次安装。AppsFlyer 会将使用该 ID 的购买归因到促成该安装的广告活动。如果安装来自自然流量，则购买也会显示为自然流量。
 
-预计首次启动时的购买行为会被归因为自然流量——即在应用启动后数秒内开始的试用。为避免这种情况，请适当延迟显示付费墙，以便 AppsFlyer 有足够时间完成安装归因处理。
+Adapty 在将事件转发给 AppsFlyer 之前会等待五分钟。如果事件到达时 AppsFlyer 尚未完成安装处理，该购买可能会显示为自然流量。
 
-如果每个事件看起来都是自然流量，而不仅仅是偶尔的首次启动购买，那么原因在于归因本身，而非时机问题：另一个来源已提前声明了该用户画像。请参阅[选择单一归因来源](attribution-integration#select-a-single-attribution-source)。
+如果 AppsFlyer 中的所有购买都显示为自然流量，请检查 AppsFlyer 中每个 `appsflyer_id` 对应的安装记录。如果某个广告系列在 Adapty 中缺失，请检查 [Adapty 选择了哪个归因来源](attribution-integration#select-a-single-attribution-source)。
 
 #### 旧事件以今天的日期到达 \{#old-events-arrive-with-todays-date\}
 

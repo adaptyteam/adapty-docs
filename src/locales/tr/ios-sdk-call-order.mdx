@@ -4,48 +4,52 @@ description: "Adapty SDK metodlarını doğru sırayla çağırarak premium eri�
 metadataTitle: "iOS SDK Çağrı Sırası | Adapty Dokümanları"
 ---
 
-`Adapty.activate()` tamamlanmadan başka hiçbir Adapty SDK metodunu çağırmamalısınız. Bu metod sonuçlanmadan SDK'nın herhangi bir durumu yoktur. `activate()` ile eş zamanlı ya da öncesinde yapılan her çağrı [`#2002 notActivated`](ios-sdk-error-handling#network-errors) hatasıyla başarısız olur.
+`Adapty.activate()` metodunu uygulama başlangıcında çağırın. `identify()` veya `getFlow()` gibi metodları çağırmadan önce aktivasyonun tamamlanmasını bekleyin. Bu çağrılar aktivasyon başlamadan önce SDK'ya ulaşırsa [`#2002 notActivated`](ios-sdk-error-handling#network-errors) hatasıyla başarısız olurlar.
 
-Uygulamanız kullanıcıları doğruluyorsa ve başlatma sonrasında bir müşteri kullanıcı kimliği topluyorsanız, bu noktada `Adapty.identify()` çağrısı yapın. `identify` tamamlanana kadar kullanıcı eylemine bağlı metodları çağırmayın. Bu çağrıyla yarışan işlemler ya [`#3006 profileWasChanged`](ios-sdk-error-handling#general-errors) hatasıyla başarısız olur ya da aktivasyon sırasında oluşturulan anonim profile düşer. Bu durumda attribution, `appsflyer_id` gibi MMP kimlik bilgileri ve kurulum sahipliği her zaman tanımlanan profile aktarılmaz. Uygulamanız kullanıcıları doğrulamıyorsa `identify` çağrısını atlayın ve anonim profille çalışmaya devam edin.
+Kullanıcı uygulamayı başlattıktan sonra giriş yaparsa, müşteri kullanıcı ID'sini `Adapty.identify()` fonksiyonuna geçirin. İmzalanmış kullanıcı için çağrı yapmadan önce `identify()` işleminin başarıyla tamamlanmasını bekleyin. Giriş sırasında yapılan bir çağrı, anonim profili etkileyebilir veya [`#3006 profileWasChanged`](ios-sdk-error-handling#general-errors) hatasıyla başarısız olabilir. Uygulamanız kullanıcıları tanımlamıyorsa `identify()` işlevini atlayın.
 
-MMP ve analitik SDK'ları (AppsFlyer, Adjust, Branch, PostHog) aynı kurala tabidir. `Adapty.activate` çağrısından önce bunları başlatın ve UID callback'lerini bekleyin. Aksi takdirde MMP ID'si kısa ömürlü anonim bir profile düşer ve tanımlı profile her zaman aktarılamaz. AppsFlyer'a özgü ayrıntılar için bkz. [AppsFlyer](appsflyer).
+Bir mobil ölçüm ortağının (MMP) veya analitik SDK'nın entegrasyon kimliğini sağlamasını beklerken Adapty'yi etkinleştirebilirsiniz. Entegrasyonunuzun anonim kullanıcılar için bir kimliğe ihtiyacı varsa, oturum açmayı beklemeden kimliği etkinleştirmeden sonra iletin. Örnek için [AppsFlyer](appsflyer#configure-your-app-code) sayfasına bakın.
 
-## Doğru sıra \{#the-correct-order\}
+## Doğru sıralama \{#the-correct-order\}
 
-Hangi adımları izleyeceğiniz iki şeye bağlıdır: müşteri kullanıcı kimliğini ne zaman öğrendiğiniz ve MMP ya da analitik SDK kullanıp kullanmadığınız.
+Adapty'yi uygulamanız başlarken etkinleştirin. SDK'yı ne zaman başlatacağınızı ve integration ID'yi geçip geçmeyeceğinizi öğrenmek için entegrasyon talimatlarını takip edin. `identify()` çağrısı yapmak için integration ID'yi beklemenize gerek yok.
 
-- **2. ve 5. adımlar**: Her uygulama için zorunludur. SDK'yı etkinleştirin, ardından SDK metotlarını çağırın.
-- **1. ve 3. adımlar**: Yalnızca bir MMP veya analitik SDK (AppsFlyer, Adjust, Branch, PostHog) entegre ediyorsanız gereklidir.
-- **4. adım**: Yalnızca uygulamanız kullanıcıların kimliğini doğruluyorsa ve müşteri kullanıcı kimliğini başlatma sonrasında topluyorsa gereklidir.
+| Ne Zaman | Çağrı | Notlar |
+|---|---|---|
+| Başlangıçta, müşteri kullanıcı kimliğini biliyorsanız | `customerUserId` ile `Adapty.activate(with: config)` | SDK, tanımlanmış profille başlar. |
+| Başlangıçta, müşteri kullanıcı kimliğiniz yoksa | `customerUserId` olmadan `Adapty.activate(with: config)` | SDK, anonim bir profille başlar. |
+| Adapty aktivasyonundan önce veya sonra, entegrasyonunuzun belirttiği şekilde | MMP veya analitik SDK'nızı başlatın. | Örneğin, Adapty'yi aktive ettikten sonra [Singular SDK](singular#connect-your-app-to-singular)'yı başlatın. |
+| Aktivasyondan sonra, sağlayıcı entegrasyon kimliğini sağladığında veya değiştirdiğinde | `Adapty.setIntegrationIdentifier(...)` | `identify()` devam ediyorsa, başarıyla tamamlanmasını bekleyin. |
+| Kullanıcı başlangıçtan sonra giriş yaptığında | `try await Adapty.identify("YOUR_USER_ID")` | Adapty profil değiştirirse, `identify()` başarılı olduktan sonra her mevcut entegrasyon kimliği için `setIntegrationIdentifier()` çağrısını tekrarlayın. |
+| Aktivasyondan sonra | Örneğin, `getFlow`, `getPaywallProducts`, `restorePurchases`, `makePurchase`, `updateExternalAttribution`, `updateProfile` | `identify()` devam ediyorsa, başarıyla tamamlanmasını bekleyin. Attribution verilerini sağlayıcınız nihai sonucu döndürür döndürmez gönderin. |
 
-Uygulama başlatıldığında müşteri kullanıcı kimliğine sahipseniz, doğrudan `activate()` fonksiyonuna aktarın (adım 2a). Bu yöntem hiçbir zaman anonim profil oluşturmaz, dolayısıyla 4. adım gereksizdir.
+Adapty iOS SDK 4.9.0 ve sonrasında, `setIntegrationIdentifier` ve `updateExternalAttribution` işlemleri, SDK mevcut profil için veriyi kuyruğa aldığında başarılı döner. Her iki çağrı da Adapty'nin teslimatı onaylamasını beklemez.
 
-| Adım | Çağrı | Ne Zaman | Notlar |
-|------|---------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------|
-| 1 | MMP veya analitik SDK'nızı başlatın (AppsFlyer, Adjust, PostHog, Branch) | Uygulama başlatılırken, ilk sırada | MMP'nin UID callback'ini bekleyin, örneğin `getAppsFlyerUID`. |
-| 2a | `customerUserId` config üzerinde ayarlanmış şekilde `Adapty.activate(with: config)` | Uygulama başlatılırken, 1. adımdan sonra, müşteri kullanıcı kimliğiniz varsa | Önerilen yöntem. Anonim profil hiçbir zaman oluşturulmaz. |
-| 2b | `customerUserId` olmadan `Adapty.activate(with: config)` | Uygulama başlatılırken, 1. adımdan sonra, müşteri kullanıcı kimliğiniz yoksa (veya hiç toplamıyorsanız) | Adapty anonim bir profil oluşturur. |
-| 3 | Her MMP için `Adapty.setIntegrationIdentifier(...)` | 2. adımdan sonra, herhangi bir kullanıcı eylemi çağrısından önce | MMP kimliklerinin doğru profile düşmesi için gereklidir. |
-| 4 | `try await Adapty.identify("YOUR_USER_ID")` | 3. adımdan sonra (veya MMP yoksa 2. adımdan sonra), 5. adımdan önce — yalnızca kimlik doğrulamayla 2b yolunda | Her zaman `await` kullanın. `identify` sırasında eş zamanlı çağrılar `#3006 profileWasChanged` hatasına yol açar. |
-| 5 | `getPaywall`, `getPaywallProducts`, `restorePurchases`, `makePurchase`, `updateExternalAttribution`, `updateProfile` | `identify` çağırıyorsanız 4. adımdan sonra; aksi hâlde 3. adımdan sonra (veya MMP yoksa 2. adımdan sonra) | Bu çağrılar kararlı bir profil gerektirir. |
+SDK, veriyi arka planda yüksek öncelikle Adapty'ye gönderir. Adapty, ID veya attribution verisi gelmeden önce yine de bir satın alma alabilir.
+
+SDK profili bir kez senkronize ettikten sonra, veriyi çevrimdışıyken kuyruğa alabilir. Bir ağ hatası teslimatı engellerse, SDK uygulama yeniden başlatıldıktan sonra bile otomatik olarak yeniden dener. Her iki yöntem de ayrı bir teslimat sonucu bildirmez.
+
+`identify()` yeni bir müşteri kullanıcı kimliğini anonim profile bağlarsa, kuyruktaki veriler o profilde kalır. Müşteri kullanıcı kimliği başka bir profile aitse, SDK o profile geçer. Kuyruktaki veriler orijinal profilde kalır. Adapty'nin profil değiştirip değiştirmediğini anlamak için `identify()` çağrısından önce ve sonra `AdaptyProfile.profileId` değerini karşılaştırın.
 
 :::important
-Bu adımları atlamak; geri dönen kullanıcıların premium erişimini kaybetmesine, profillerde eksik `appsflyer_id` bilgisine ve yanlış kitleye karşı döndürülen paywalls'a yol açar.
+Uygulamanız yanlış profil için erişim kontrolü yapar ya da flow getirir ise, geri dönen kullanıcılar premium erişimlerini kaybedebilir veya başka bir kitleye yönelik bir paywall görebilir. AppsFlyer ID'sini (`appsflyer_id`) yalnızca anonim profil için iletirseniz, oturum açmış profilde bu ID bulunmayabilir.
 :::
 
 ## Tekrarlanan profil güncellemeleri kısıtlanır \{#repeated-profile-updates-are-throttled\}
 
-Entegrasyon tanımlayıcılarını ve profil özelliklerini yalnızca aktivasyon tamamlandıktan sonra ve yalnızca bir değer değiştiğinde gönderin. Uygulamanız profili çok sık güncellerse Adapty arka ucu bu endpoint'i kısıtlar: istek [`#2004 serverError`](ios-sdk-error-handling#network-errors) hatasıyla başarısız olur ve SDK, sunucunun belirlediği yeniden deneme süresi dolana kadar o endpoint'e yapılan çağrıları engeller. Kısıtlama endpoint bazında uygulanır; diğer SDK çağrıları çalışmaya devam eder.
+Profil özelliklerini yalnızca değerleri değiştiğinde gönderin. Adapty bir `updateProfile` isteğini kısıtlarsa, istek [`#2004 serverError`](ios-sdk-error-handling#network-errors) hatasıyla başarısız olabilir. Sunucu bir yeniden deneme aralığı belirtirse, SDK o endpoint'e yönelik istekleri bu süre boyunca duraklatır. Diğer endpoint'ler kullanılabilir kalmaya devam eder.
 
-## `updateProfile` sonrasında hemen placement çekme \{#fetching-a-placement-right-after-updateprofile\}
+iOS SDK 4.9.0 ve sonrasında `setIntegrationIdentifier`, kimliği `updateProfile`'dan ayrı olarak kuyruğa alır. `updateProfile` başarısız olursa kimliği yeniden göndermeniz gerekmez.
 
-Aynı oturumda özel nitelikleri ayarlamak için `updateProfile` çağırır ve ardından bir placement çekerseniz (`getPaywall`), fetch işleminden önce `updateProfile`'ın tamamlanmasını bekleyin. İkisini aynı anda başlatırsanız SDK, placement'ın segment hash'ini henüz yayılmamış niteliklerden hesaplayabilir; bu da fetch çözümlenmeden önce ekstra bir yeniden deneme turu eklenmesine yol açar. Yeniden deneme de başarısız olursa [iOS SDK'da hataları yönetme](ios-sdk-error-handling#general-errors) bölümüne bakın.
+## `updateProfile` sonrasında hemen bir placement almak \{#fetching-a-placement-right-after-updateprofile\}
+
+`updateProfile` ile özel nitelikler ayarlıyorsanız, `getFlow` ile bir placement almadan önce çağrının başarıyla tamamlanmasını bekleyin. Çağrılar çakışırsa `getFlow`, kullanıcının önceki segment ID'sini gönderebilir. Adapty bu ID'yi reddederse SDK, [isteği yeniden dener](ios-sdk-error-handling#slow-fetches-right-after-updateprofile); ancak bu yalnızca profilin farklı bir segment ID'sine sahip olması durumunda gerçekleşir.
 
 ## Web2app ve web-funnel kurulumları \{#web2app-and-web-funnel-installs\}
 
-Kullanıcılar bir web ödeme sayfasından (Stripe, Paddle, FunnelFox) satın alıp ardından uygulamayı yüklerse, cihazın ilk `activate()` çağrısı yeni bir anonim profil oluşturur. Bu profil, web profiliyle ilişkilendirilmez. Uygulama başlatılmadan önce kullanıcı kimliğini (auth akışından veya install referrer'dan) çözümleyebiliyorsanız, doğrudan `activate()` içine geçirin. Aksi takdirde web satın alımı, `identify("YOUR_USER_ID")` ve ardından `restorePurchases` çağrısı yapılana kadar cihazda görünmez.
+Bir kullanıcı web üzerinden satın alma yapıyorsa (Stripe, Paddle veya FunnelFox), ödeme sırasında kullanılan müşteri kullanıcı kimliğini SDK'ya başlatma anında aktarın. Kimlik daha sonra kullanılabilir hale geliyorsa `identify("YOUR_USER_ID")` çağrısını yapın ve erişimi kontrol etmeden önce çağrının başarıyla tamamlanmasını bekleyin. Yeni bir kurulumda oluşturulan anonim profil, kullanıcının web profilindeki satın alımları içermez.
 
-Her web ödeme sayfasıyla gönderilecek metadata için şuralara bakın:
+Her web ödemesiyle birlikte gönderilecek metadata için şuraya bakın:
 
 - [Stripe](stripe)
 - [Paddle](paddle)

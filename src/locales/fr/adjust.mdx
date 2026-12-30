@@ -95,28 +95,32 @@ La première étape consiste donc à trouver les tokens d'événement pour tous 
 
 1. Cliquez sur **Save**.
 
-Adapty enverra les événements d'abonnement à Adjust via une intégration serveur à serveur, vous permettant de consulter tous les événements d'abonnement dans votre tableau de bord Adjust et de les associer à vos campagnes d'acquisition.
+Adapty envoie les événements d'abonnement à Adjust en server-to-server. Pour voir les événements d'abonnement par campagne, ouvrez les métriques d'événements dans votre tableau de bord Adjust.
 
-Adapty envoie ces événements à Adjust même lorsque l'utilisateur n'a pas accordé la permission ATT. Adjust associe chaque événement à l'appareil de l'utilisateur grâce à ses identifiants, comme `adid`. Adapty envoie des événements, pas des installations, donc cherchez-les dans les métriques d'événements d'Adjust, et non dans le rapport d'installations.
+Adapty envoie ces événements à Adjust même si l'utilisateur n'a pas accordé la permission ATT. Adjust associe chaque événement à l'appareil de l'utilisateur via ses identifiants, comme `adid`. Adapty envoie des événements, pas des installations — cherchez-les donc dans les métriques d'événements d'Adjust, et non dans le rapport d'installations.
 
-Chaque événement Adapty nécessite un token d'événement par plateforme. Vous ne pouvez pas associer un événement Adapty à plusieurs événements Adjust.
+Chaque événement Adapty consomme un token d'événement par plateforme. Vous ne pouvez pas associer un événement Adapty à plusieurs événements Adjust.
 
 :::important
 Tenez compte des points suivants :
 
-- Adjust ne prend pas en charge les événements de plus de 58 jours. Si un événement date de plus de 58 jours, Adapty l'enverra à Adjust, mais la date et l'heure de l'événement seront remplacées par l'horodatage actuel.
-- Adjust ne prend pas en charge IPv6. Si vous désactivez **Collect users' IP addresses** dans **App settings** ou désactivez la collecte des IP lors de l'activation du SDK, seule une adresse IPv6 backend peut être envoyée, ce qui peut faire échouer le suivi — gardez la collecte des IP activée dans le SDK pour garantir l'utilisation d'IPv4.
+- Adjust ne prend pas en charge les événements de plus de 58 jours. Ainsi, si un événement date de plus de 58 jours, Adapty l'enverra quand même à Adjust, mais la date de l'événement sera remplacée par l'horodatage actuel.
+- Adapty n'envoie que des adresses IPv4 à Adjust. Si le profil ne dispose que d'une adresse IPv6, Adapty omet l'adresse IP de l'événement. Pour collecter les adresses IPv4 lorsqu'elles sont disponibles, activez **Collect users' IP addresses** dans **App settings** et gardez la collecte d'IP activée lors de l'activation du SDK.
 
 :::
 
-### Connecter votre application à Adjust
+### Connecter votre application à Adjust \{#connect-your-app-to-adjust\}
 
-Après avoir suivi les étapes décrites ci-dessus, ajoutez les deux méthodes suivantes à votre application. Elles établiront la communication entre votre application et Adjust :
+Transmettez deux valeurs du SDK Adjust à Adapty.
 
-1. **Pour envoyer les données d'abonnement à Adjust** : Passez l'identifiant d'appareil Adjust à la méthode SDK `setIntegrationIdentifier()`
-2. **Pour recevoir les données d'attribution depuis Adjust** : Mettez à jour les données d'attribution avec la méthode SDK `updateExternalAttribution()` (appelée `updateAttribution()` avant la version 4.1 du SDK)
+1. Pour aider Adjust à associer les événements d'abonnement au bon appareil, transmettez l'identifiant d'appareil Adjust (ADID) à la méthode `setIntegrationIdentifier()`.
+2. Pour attribuer l'installation dans Adapty, transmettez les données d'attribution d'Adjust à la méthode `updateExternalAttribution()` (`updateAttribution()` avant le SDK Adapty 4.1).
 
-Pour Adjust version 5.0 ou ultérieure, utilisez l'exemple suivant :
+À partir du SDK Adapty 4.9.0, `setIntegrationIdentifier` et `updateExternalAttribution` signalent le succès dès que le SDK met les données en file d'attente pour le profil actuel. Le SDK envoie les données à Adapty en arrière-plan et effectue de nouvelles tentatives automatiquement en cas d'erreur réseau.
+
+Si l'ID de profil Adapty change après le succès de `Adapty.identify()`, transmettez à nouveau l'ID d'appareil Adjust.
+
+Les exemples suivants s'appliquent à Adjust 5.0 et versions ultérieures.
 
 <Tabs groupId="current-os" queryString>
 <TabItem value="swift" label="iOS (Swift)" default>
@@ -306,18 +310,20 @@ public void AttributionChangedCallback(AdjustAttribution attributionData) {
 
 ## Achats web (Stripe et Paddle) \{#web-purchases-stripe-and-paddle\}
 
-Adjust reçoit les achats [Stripe](stripe) et [Paddle](paddle) en même temps que vos achats App Store et Google Play. Un achat web se produit en dehors de votre application, il n'a donc pas de plateforme mobile propre. Adapty utilise à la place la plateforme de l'acheteur. Lorsque leur profil Adapty a été créé sur l'App Store ou Google Play, l'achat web est transmis à Adjust comme s'il provenait de ce store :
+Pour transmettre un achat [Stripe](stripe) ou [Paddle](paddle) à Adjust, Adapty a besoin d'au moins un identifiant dans le profil de l'acheteur. Adapty accepte l'identifiant d'appareil Adjust, l'IDFA, l'IDFV ou l'identifiant publicitaire Android. Si le profil ne contient aucun de ces identifiants, Adapty ignore l'événement.
 
-| Store du profil de l'acheteur | Ce qu'Adapty envoie avec l'achat |
-|:------------------------------|:---------------------------------|
-| App Store                     | Votre **App Token** et **OAuth Token** iOS, ainsi que les identifiants `idfa` et `idfv` de l'acheteur. |
-| Google Play                   | Votre **App Token** et **OAuth Token** Android, ainsi que les identifiants `android_id` et `gps_adid` de l'acheteur. |
+Pour les profils provenant de l'App Store ou de Google Play, Adapty sélectionne le token d'application en fonction du store associé au profil de l'acheteur.
 
-L'achat parvient à Adjust associé au même appareil que l'installation, ce qui permet à Adjust de l'attribuer à la campagne qui a amené l'utilisateur.
+| Store du profil acheteur | Ce qu'Adapty envoie avec l'achat |
+|:-------------------------|:---------------------------------|
+| App Store                | Votre **App Token** iOS et votre **OAuth Token**, ainsi que les `idfa` et `idfv` de l'acheteur. |
+| Google Play              | Votre **App Token** Android et votre **OAuth Token**, ainsi que les `android_id` et `gps_adid` de l'acheteur. |
+
+Adjust peut ainsi associer l'achat à l'installation et attribuer le mérite à la campagne qui en est à l'origine.
 
 La page d'intégration Adjust ne comporte pas de champs distincts pour Stripe ou Paddle. Les achats web réutilisent les identifiants iOS et Android de la section [Connecter Adapty à Adjust](#connect-adapty-to-adjust).
 
-Un acheteur qui n'a jamais ouvert votre application mobile n'a pas d'identifiant appareil Adjust, et son profil a été créé sur Stripe ou Paddle. Adapty envoie son achat à Adjust avec votre **App Token** iOS, sans identifiant publicitaire. Adjust n'a alors aucun identifiant permettant de relier cet achat à une installation.
+Pour les profils issus de Stripe ou Paddle, Adapty sélectionne le **App Token** iOS. Un acheteur n'ayant jamais ouvert votre application peut ne disposer d'aucun des identifiants requis.
 
 ## Structure des événements \{#event-structure\}
 

@@ -116,64 +116,83 @@ OneSignal ограничивает количество тегов на поль
 
 ## Настройка SDK \{#sdk-configuration\}
 
-Есть два способа интегрировать OneSignal с Adapty:
+ID, который нужно передавать в Adapty, зависит от версии OneSignal SDK:
 
-1. **Устаревший (до v5):** Использует `playerId` (устарело в [OneSignal SDK v5](https://github.com/OneSignal/OneSignal-iOS-SDK/releases/tag/5.0.0)).
-2. **Актуальный (v5+):** Использует `subscriptionId`.
+1. **До OneSignal SDK v5:** Передавайте `playerId` (устарело в [OneSignal SDK v5](https://github.com/OneSignal/OneSignal-iOS-SDK/releases/tag/5.0.0)).
+2. **OneSignal SDK v5 и выше:** Передавайте `subscriptionId`.
 
 :::warning
-Обязательно передавайте `playerId` (для OneSignal SDK до v5) или `subscriptionId` (для OneSignal SDK v5+) в Adapty. Без этого теги OneSignal не будут обновляться, и интеграция не будет работать корректно.
+Чтобы обновлять теги OneSignal, Adapty требуется push subscription ID или player ID из OneSignal.
 :::
 
+Начиная с Adapty SDK 4.9.0, `setIntegrationIdentifier` сообщает об успехе сразу после того, как SDK поставит push subscription ID или player ID в очередь для текущего профиля. SDK отправляет ID в Adapty в фоновом режиме и автоматически повторяет попытку в случае сетевой ошибки.
+
+Если Adapty profile ID изменится после успешного вызова `Adapty.identify()`, передайте push subscription ID или player ID повторно.
+
 <Tabs groupId="current-version" queryString> 
-<TabItem value="v5+" label="OneSignal SDK v5+ (актуальный)" default> 
+<TabItem value="v5+" label="OneSignal SDK v5+ (current)" default> 
+
+После запуска OneSignal и Adapty отправьте текущий идентификатор push-подписки, если он доступен. Чтобы получать идентификатор при первом назначении или изменении со стороны OneSignal, зарегистрируйте [наблюдатель push-подписки](https://documentation.onesignal.com/docs/en/mobile-sdk-reference#addobserver-push-subscription-changes).
 
 <Tabs groupId="current-os" queryString>
 <TabItem value="swift" label="iOS (Swift)" default>
 
+Выполните этот код после запуска обоих SDK и каждый раз, когда наблюдатель сообщает о новом идентификаторе push-подписки.
+
 ```swift showLineNumbers
-// SubscriptionID
-OneSignal.Notifications.requestPermission({ accepted in
-    Task {
+if let subscriptionId = OneSignal.User.pushSubscription.id {
+    do {
         // Adapty SDK 4.x
-        try await Adapty.setIntegrationIdentifier(.oneSignalSubscriptionId(OneSignal.User.pushSubscription.id))
-        // Adapty SDK 3.x
-        try await Adapty.setIntegrationIdentifier(
-            key: "one_signal_subscription_id", 
-            value: OneSignal.User.pushSubscription.id
-        )
+        try await Adapty.setIntegrationIdentifier(.oneSignalSubscriptionId(subscriptionId))
+        // For Adapty SDK 3.x, replace the 4.x call with the next line.
+        // try await Adapty.setIntegrationIdentifier(key: "one_signal_subscription_id", value: subscriptionId)
+    } catch {
+        // handle the error
     }
-}, fallbackToSettings: true)
+}
 ```
 
 </TabItem>
 <TabItem value="kotlin" label="Android (Kotlin)" default>
 
 ```kotlin showLineNumbers
-// SubscriptionID
-val oneSignalSubscriptionObserver = object: IPushSubscriptionObserver {
-    override fun onPushSubscriptionChange(state: PushSubscriptionChangedState) {
-        Adapty.setIntegrationIdentifier(AdaptyIntegrationIdentifier.oneSignalSubscriptionId(state.current.id)) { error ->
-            if (error != null) {
-                // handle the error
-            }
+fun sendSubscriptionId(id: String?) {
+    if (id.isNullOrBlank()) return
+    Adapty.setIntegrationIdentifier(AdaptyIntegrationIdentifier.oneSignalSubscriptionId(id)) { error ->
+        if (error != null) {
+            // handle the error
         }
     }
 }
+
+val observer = object : IPushSubscriptionObserver {
+    override fun onPushSubscriptionChange(state: PushSubscriptionChangedState) {
+        sendSubscriptionId(state.current.id)
+    }
+}
+OneSignal.User.pushSubscription.addObserver(observer)
+sendSubscriptionId(OneSignal.User.pushSubscription.id)
 ```
 
 </TabItem>
 <TabItem value="java" label="(Android) Java" default>
 
 ```java showLineNumbers
-// SubscriptionID
-IPushSubscriptionObserver oneSignalSubscriptionObserver = state -> {
-    Adapty.setIntegrationIdentifier(AdaptyIntegrationIdentifier.oneSignalSubscriptionId(state.getCurrent().getId()), error -> {
+private void sendSubscriptionId(String id) {
+    if (id == null || id.trim().isEmpty()) return;
+    Adapty.setIntegrationIdentifier(AdaptyIntegrationIdentifier.oneSignalSubscriptionId(id), error -> {
         if (error != null) {
             // handle the error
         }
     });
-};
+}
+
+// Call once after OneSignal and Adapty start.
+private void observeSubscription() {
+    IPushSubscriptionObserver observer = state -> sendSubscriptionId(state.getCurrent().getId());
+    OneSignal.getUser().getPushSubscription().addObserver(observer);
+    sendSubscriptionId(OneSignal.getUser().getPushSubscription().getId());
+}
 ```
 
 </TabItem>  
@@ -244,13 +263,14 @@ OneSignal.User.pushSubscription.addEventListener('change', (subscription) => {
 func onOSSubscriptionChanged(_ stateChanges: OSSubscriptionStateChanges) {
     if let playerId = stateChanges.to.userId {
         Task {
-            // Adapty SDK 4.x
-            try await Adapty.setIntegrationIdentifier(.oneSignalPlayerId(playerId))
-            // Adapty SDK 3.x
-            try await Adapty.setIntegrationIdentifier(
-                key: "one_signal_player_id", 
-                value: playerId
-            )
+            do {
+                // Adapty SDK 4.x
+                try await Adapty.setIntegrationIdentifier(.oneSignalPlayerId(playerId))
+                // For Adapty SDK 3.x, replace the 4.x call with the next line.
+                // try await Adapty.setIntegrationIdentifier(key: "one_signal_player_id", value: playerId)
+            } catch {
+                // handle the error
+            }
         }
     }
 }
@@ -335,14 +355,11 @@ OneSignal.addSubscriptionObserver(event => {
 
 ## Работа с несколькими устройствами \{#dealing-with-multiple-devices\}
 
-Если пользователь использует несколько устройств, отслеживать события покупок и подписки может быть непросто. OneSignal предлагает способ решить эту проблему через [внешние идентификаторы пользователей](https://documentation.onesignal.com/docs/en/users).
+Чтобы связать устройства одного пользователя в OneSignal, передайте одинаковый [External ID](https://documentation.onesignal.com/docs/en/users#external-id) на каждом из них. Можно использовать [customer user ID](identifying-users), который вы передаёте в Adapty, или другой стабильный идентификатор, уникальный для этого пользователя.
 
-Чтобы данные пользователя оставались согласованными на всех устройствах:
+При использовании OneSignal SDK v5 или выше вызывайте [`OneSignal.login()`](https://documentation.onesignal.com/docs/en/mobile-sdk-reference#loginexternal_id) с External ID при входе пользователя, при восстановлении сессии в момент запуска приложения и при смене аккаунта. Для анонимных пользователей дождитесь, пока их личность станет известна.
 
-1. Сопоставьте разные устройства на **стороне сервера** и передайте эти данные в OneSignal.
-2. Используйте [customer_user_id](identifying-users) Adapty в качестве [externalUserId](https://documentation.onesignal.com/docs/en/users#external-id) в OneSignal. Если в вашем приложении нет системы регистрации, используйте другой уникальный идентификатор, который остаётся неизменным на всех устройствах пользователя.
-
-Важно поддерживать единый идентификатор пользователя на всех устройствах и обновлять OneSignal при каждом изменении ID пользователя. Это упрощает отслеживание активности и подписок, обеспечивает согласованность сообщений, а также позволяет получать более точную аналитику и улучшать пользовательский опыт. Подробнее см. в [документации OneSignal по внешним идентификаторам пользователей](https://documentation.onesignal.com/docs/en/users).
+Если вы идентифицируете пользователей на сервере, следуйте [инструкциям OneSignal для серверной стороны](https://documentation.onesignal.com/docs/en/users#how-to-identify-users).
 
 ## Устранение неполадок \{#troubleshooting\}
 

@@ -1,51 +1,55 @@
 ---
 title: "Orden de llamadas en el SDK de iOS"
-description: "Evita perder el acceso premium, problemas con la atribución y errores intermitentes #2002 llamando a los métodos del SDK de Adapty en el orden correcto."
+description: "Evita perder acceso premium, atribución perdida y errores intermitentes #2002 llamando a los métodos del SDK de Adapty en el orden correcto."
 metadataTitle: "Orden de llamadas en el SDK de iOS | Documentación de Adapty"
 ---
 
-`Adapty.activate()` debe completarse antes de llamar a cualquier otro método del SDK de Adapty. Hasta que se resuelva, el SDK no tiene estado. Cualquier llamada realizada antes o en paralelo con `activate()` fallará con [`#2002 notActivated`](ios-sdk-error-handling#network-errors).
+Llama a `Adapty.activate()` al arrancar la app. Espera a que la activación termine antes de llamar a métodos como `identify()` o `getFlow()`. Si estas llamadas llegan al SDK antes de que comience la activación, fallarán con [`#2002 notActivated`](ios-sdk-error-handling#network-errors).
 
-Si tu app autentica usuarios y recopilas un customer user ID después del lanzamiento, llama a `Adapty.identify()` en ese momento. No llames a métodos de acción del usuario hasta que `identify` se resuelva. Las llamadas que compiten con él o bien fallan con [`#3006 profileWasChanged`](ios-sdk-error-handling#general-errors), o recaen sobre el perfil anónimo creado en la activación. Cuando esto ocurre, la atribución, los IDs de MMP como `appsflyer_id` y la propiedad de la instalación no siempre se transfieren al perfil identificado. Si tu app no autentica usuarios, omite `identify` y sigue trabajando con el perfil anónimo.
+Si el usuario inicia sesión después del lanzamiento, pasa el customer user ID a `Adapty.identify()`. Espera a que `identify()` se complete con éxito antes de realizar llamadas para el usuario autenticado. Una llamada durante el inicio de sesión puede afectar al perfil anónimo o fallar con [`#3006 profileWasChanged`](ios-sdk-error-handling#general-errors). Si tu app no identifica usuarios, omite `identify()`.
 
-Los SDK de MMP y analítica (AppsFlyer, Adjust, Branch, PostHog) siguen la misma regla. Inicialízalos primero y espera a sus callbacks de UID antes de llamar a `Adapty.activate`. De lo contrario, el ID del MMP queda asociado a un perfil anónimo temporal y no siempre se transfiere al perfil identificado. Para detalles específicos de AppsFlyer, consulta [AppsFlyer](appsflyer).
+Puedes activar Adapty mientras esperas a que un socio de medición móvil (MMP) o un SDK de analítica te proporcione el ID de integración. Si tu integración necesita un ID para usuarios anónimos, pasa el ID tras la activación sin esperar al inicio de sesión. Para ver un ejemplo, consulta [AppsFlyer](appsflyer#configure-your-app-code).
 
 ## El orden correcto \{#the-correct-order\}
 
-Tu ruta depende de dos factores: cuándo conoces el customer user ID y si usas un MMP o SDK de analíticas.
+Activa Adapty al lanzar la app. Sigue las instrucciones de tu integración sobre cuándo iniciar el SDK del proveedor y si debes pasar un ID de integración. No es necesario esperar al ID de integración para llamar a `identify()`.
 
-- **Pasos 2 y 5**: Obligatorios para todas las apps. Activa el SDK y luego llama a los métodos del SDK.
-- **Pasos 1 y 3**: Necesarios solo si integras un MMP o SDK de analíticas (AppsFlyer, Adjust, Branch, PostHog).
-- **Paso 4**: Necesario solo si tu app autentica usuarios y recoge el customer user ID después del lanzamiento.
+| Cuándo | Llamada | Notas |
+|---|---|---|
+| Al iniciar, si conoces el ID de usuario del cliente | `Adapty.activate(with: config)` con `customerUserId` | El SDK comienza con el perfil identificado. |
+| Al iniciar, si no tienes un ID de usuario del cliente | `Adapty.activate(with: config)` sin `customerUserId` | El SDK comienza con un perfil anónimo. |
+| Antes o después de la activación de Adapty, según lo especifique tu integración | Inicializa tu MMP o SDK de analíticas. | Por ejemplo, inicia el [SDK de Singular](singular#connect-your-app-to-singular) después de activar Adapty. |
+| Después de la activación, cuando el proveedor suministra o cambia el ID de integración | `Adapty.setIntegrationIdentifier(...)` | Si `identify()` está en curso, espera a que finalice correctamente. |
+| Cuando el usuario inicia sesión después del lanzamiento | `try await Adapty.identify("YOUR_USER_ID")` | Si Adapty cambia de perfil, llama a `setIntegrationIdentifier()` de nuevo para cada ID de integración actual una vez que `identify()` finalice correctamente. |
+| Después de la activación | Por ejemplo, `getFlow`, `getPaywallProducts`, `restorePurchases`, `makePurchase`, `updateExternalAttribution`, `updateProfile` | Si `identify()` está en curso, espera a que finalice correctamente. Envía la atribución en cuanto tu proveedor devuelva el resultado final. |
 
-Si tienes el ID de usuario del cliente en el arranque de la app, pásalo directamente a `activate()` (paso 2a). Esta ruta nunca crea un perfil anónimo, por lo que el paso 4 no es necesario.
+En Adapty iOS SDK 4.9.0 y versiones posteriores, `setIntegrationIdentifier` y `updateExternalAttribution` informan de éxito cuando el SDK pone en cola los datos para el perfil actual. Ninguna llamada espera a que Adapty confirme la entrega.
 
-| Paso | Llamada                                                                                                          | Cuándo                                                                                   | Notas                                                                                          |
-|------|---------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------|
-| 1    | Inicializa tu MMP o SDK de analítica (AppsFlyer, Adjust, PostHog, Branch)                                     | Al iniciar la app, primero                                                      | Espera el callback de UID del MMP, por ejemplo `getAppsFlyerUID`.                                |
-| 2a   | `Adapty.activate(with: config)` con `customerUserId` definido en la config                                       | Al iniciar la app, tras el paso 1, si tienes el ID de usuario                             | Recomendado. No se crea ningún perfil anónimo.                                             |
-| 2b   | `Adapty.activate(with: config)` sin `customerUserId`                                                      | Al iniciar la app, tras el paso 1, si no tienes el ID de usuario (o nunca lo recopilas) | Adapty crea un perfil anónimo.                                                           |
-| 3    | `Adapty.setIntegrationIdentifier(...)` para cada MMP                                                           | Tras el paso 2, antes de cualquier llamada de acción de usuario                                              | Necesario para que los IDs del MMP queden asociados al perfil correcto.                                               |
-| 4    | `try await Adapty.identify("YOUR_USER_ID")`                                                                   | Tras el paso 3 (o el paso 2 si no hay MMP), antes del paso 5 — solo en el flujo 2b con autenticación | Siempre usa `await`. Las llamadas concurrentes durante `identify` producen `#3006 profileWasChanged`.          |
-| 5    | `getPaywall`, `getPaywallProducts`, `restorePurchases`, `makePurchase`, `updateExternalAttribution`, `updateProfile`  | Tras el paso 4 si llamas a `identify`; de lo contrario, tras el paso 3 (o el paso 2 si no hay MMP)      | Estas llamadas necesitan un perfil estable.                                                             |
+El SDK envía los datos a Adapty en segundo plano con alta prioridad. Adapty puede recibir una compra antes que el identificador o los datos de atribución.
+
+Una vez que el SDK ha sincronizado el perfil, puede poner datos en cola sin conexión. Si un error de red impide la entrega, el SDK reintenta automáticamente, incluso después de reiniciar la app. Ninguno de los métodos informa de un resultado de entrega separado.
+
+Si `identify()` vincula un nuevo ID de usuario al perfil anónimo, los datos en cola permanecen en ese perfil. Si el ID de usuario ya pertenece a otro perfil, el SDK cambia a ese perfil. Los datos en cola se quedan en el perfil original. Para comprobar si Adapty cambió de perfil, compara `AdaptyProfile.profileId` antes y después de `identify()`.
 
 :::important
-Omitir estos pasos provoca pérdida de acceso premium para usuarios que regresan, ausencia de `appsflyer_id` en los perfiles y paywalls devueltos para la audiencia incorrecta.
+Si tu aplicación verifica el acceso o solicita un flow para el perfil incorrecto, los usuarios que regresan pueden perder el acceso premium o ver un paywall dirigido a otra audiencia. Si pasas el ID de AppsFlyer (`appsflyer_id`) solo para el perfil anónimo, es posible que el perfil con sesión iniciada no tenga ese ID.
 :::
 
 ## Las actualizaciones repetidas del perfil están limitadas \{#repeated-profile-updates-are-throttled\}
 
-Envía los identificadores de integración y los atributos del perfil una sola vez, tras completar la activación, y solo cuando cambie algún valor. Si tu app actualiza el perfil con demasiada frecuencia, el backend de Adapty limita el endpoint: la solicitud falla con [`#2004 serverError`](ios-sdk-error-handling#network-errors) y el SDK bloquea las llamadas posteriores a ese endpoint hasta que finalice el intervalo de reintento especificado por el servidor. La limitación es por endpoint, por lo que el resto de llamadas del SDK siguen funcionando.
+Envía los atributos del perfil solo cuando cambien sus valores. Si Adapty limita una solicitud `updateProfile`, la solicitud puede fallar con [`#2004 serverError`](ios-sdk-error-handling#network-errors). Si el servidor especifica un intervalo de reintento, el SDK pausa las solicitudes a ese endpoint durante ese intervalo. Los demás endpoints siguen disponibles.
+
+En iOS SDK 4.9.0 y versiones posteriores, `setIntegrationIdentifier` pone el ID en cola de forma independiente a `updateProfile`. Si `updateProfile` falla, no es necesario reenviar el ID.
 
 ## Obtener un placement justo después de `updateProfile` \{#fetching-a-placement-right-after-updateprofile\}
 
-Si llamas a `updateProfile` para establecer atributos personalizados y luego obtienes un placement (`getPaywall`) en la misma sesión, espera a que `updateProfile` termine antes de hacer la solicitud. Ejecutarlos al mismo tiempo puede hacer que el SDK calcule el hash del segmento del placement a partir de atributos que aún no han terminado de propagarse, lo que añade un reintento antes de que la solicitud se resuelva. Consulta [Gestionar errores en el SDK de iOS](ios-sdk-error-handling#general-errors) si el propio reintento falla.
+Si estableces atributos personalizados con `updateProfile`, espera a que la llamada se complete correctamente antes de obtener un placement con `getFlow`. Si las llamadas se solapan, `getFlow` puede enviar el ID de segmento anterior del usuario. Si Adapty rechaza ese ID, el SDK [reintenta la solicitud](ios-sdk-error-handling#slow-fetches-right-after-updateprofile) solo si el perfil tiene un ID de segmento diferente.
 
-## Instalaciones web2app y de embudo web \{#web2app-and-web-funnel-installs\}
+## Instalaciones web2app y web-funnel \{#web2app-and-web-funnel-installs\}
 
-Si los usuarios compran en un checkout web (Stripe, Paddle, FunnelFox) e instalan después la app nativa, el primer `activate()` del dispositivo crea un nuevo perfil anónimo. Este perfil no está vinculado al perfil web. Si puedes resolver el customer user ID antes del lanzamiento de la app (desde tu flujo de autenticación o referrer de instalación), pásalo directamente a `activate()`. De lo contrario, la compra web será invisible en el dispositivo hasta que llames a `identify("YOUR_USER_ID")` y luego a `restorePurchases`.
+Si un usuario compra en la web (Stripe, Paddle o FunnelFox), pasa el ID de usuario del cliente desde el checkout al SDK al iniciarse. Si el ID está disponible más tarde, llama a `identify("YOUR_USER_ID")` y espera a que la llamada se complete antes de comprobar el acceso. Un perfil anónimo en una instalación nueva no incluye las compras del perfil web del usuario.
 
-Para los metadatos que debes enviar con cada checkout web, consulta:
+Para los metadatos que se deben enviar con cada checkout web, consulta:
 
 - [Stripe](stripe)
 - [Paddle](paddle)

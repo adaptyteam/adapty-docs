@@ -1,11 +1,10 @@
 ---
 title: "AppsFlyer"
-description: "AdaptyのサブスクリプションイベントをAppsFlyerに送信し、AppsFlyerのアトリビューションデータをAdaptyに戻す方法を説明します。"
+description: "AdaptyのサブスクリプションイベントをAppsFlyerに送信し、AppsFlyerのアトリビューションデータをAdaptyに返す方法を説明します。"
 metadataTitle: "AppsFlyer | Adapty ドキュメント"
 ---
 
 import AccessLevelUpdatedEventFeed from '@site/src/locales/ja/reusable/AccessLevelUpdatedEventFeed.mdx';
-import SdkIntegrationNote from '@site/src/locales/ja/reusable/SdkIntegrationNote.mdx';
 import SandboxExclusion from '@site/src/locales/ja/reusable/SandboxExclusion.mdx';
 
 Adapty は [AppsFlyer](https://www.appsflyer.com/) と双方向でデータをやり取りします。AppsFlyer は各ユーザーをどのキャンペーンが獲得したかを Adapty に通知します。Adapty は AppsFlyer に対して、そのユーザーの支払い情報（購入、更新、トライアル、返金）を収益やプロダクトの詳細とともに送信します。
@@ -26,18 +25,18 @@ Adaptyアカウントには、有料キャンペーン向けのツールが2つ�
 Adapty は AppsFlyer からアトリビューションデータを受け取り、サブスクリプションイベントを AppsFlyer に送り返します。どちらも **AppsFlyer ID** という 1 つの値に依存しています。これは、アプリが初回起動したときに AppsFlyer が生成する文字列です。
 
 1. ユーザーがアプリをインストールすると、AppsFlyer SDK がそのユーザーに一意のIDを割り当てます。
-2. アプリはそのIDを Adapty に渡し、Adapty はそれをユーザーのプロファイルに `appsflyer_id` として保存します。
-3. アプリは AppsFlyer のアトリビューションデータも Adapty に渡し、Adapty は同じプロファイルに保存します。
-4. その後、ユーザーがサブスクリプションイベント（例：トライアルの開始やプロダクトの購入）をトリガーすると、Adapty のサーバーが同じ `appsflyer_id` を使って AppsFlyer の S2S API にそのイベントを送信します。
-5. AppsFlyer はそのIDをすでにアトリビュートされたインストールと照合し、購入がそのインストールのキャンペーンおよびメディアソースを引き継ぎます。
+2. アプリがそのIDをAdaptyに渡すと、Adaptyはそれをユーザーのプロファイルに `appsflyer_id` として保存します。
+3. アプリがAppsFlyerのアトリビューションデータをAdaptyに渡します。Adaptyはプロファイルに対して[1つのアトリビューションソースを選択](attribution-integration#select-a-single-attribution-source)します。
+4. AdaptyがサブスクリプションイベントをAppsFlyerのS2S APIに転送する際、ユーザーのプロファイルに `appsflyer_id` が必要です。IDがない場合、Adaptyはそのイベントをスキップします。
+5. AppsFlyerはそのIDをすでにアトリビュートされたインストールと照合するため、購入はそのインストールのキャンペーンおよびメディアソースを引き継ぎます。
 
 ## セットアップ手順 \{#setup-instructions\}
 
 始める前に：
 
-- **AppsFlyer のプランが S2S アプリ内イベントを受け付けることを確認してください。** AppsFlyer のエントリーレベルプラン **Zero** はこれに対応しておらず、Adapty が送信するすべてのイベントに対して `403 Forbidden` が返されます。
-- **アプリに AppsFlyer SDK を組み込んでください。** この統合が依存する AppsFlyer ID は、その SDK が初期化されて初めて生成されます。サーバーサイド統合だけでは ID は生成されません。
-- **他のアトリビューション統合をすべて無効にしてください。** Adapty はプロファイルごとに 1 つのアトリビューションソースしか受け付けず、既存の値を上書きすることはできません。iOS では、オーガニック以外の [Apple 広告のアトリビューション](apple-search-ads) が常に優先されます。詳細は [単一のアトリビューションソースを選択する](attribution-integration#select-a-single-attribution-source) を参照してください。
+- **AppsFlyer のプランが S2S アプリ内イベントに対応していることを確認してください。** AppsFlyer のエントリーレベルプラン **Zero** は対応していません。このプランでは、Adapty が送信するすべてのイベントが `403 Forbidden` で拒否されます。
+- **アプリに AppsFlyer SDK を組み込んでください。** この統合で必要な AppsFlyer ID は、SDK が初期化されて初めて生成されます。サーバーサイド統合だけでは ID は生成されません。
+- **インストールのアトリビューションは AppsFlyer からのみ送信してください。** Adapty がプロファイルのアトリビューションを置き換えられるのは、プロファイル作成後の最初の 15 分間のみです。iOS では、[Apple Ads アトリビューション](apple-search-ads)が優先される場合があります。詳しくは[単一のアトリビューションソースを選択する](attribution-integration#select-a-single-attribution-source)を参照してください。
 
 ### AppsFlyer で S2S トークンを作成する \{#create-an-s2s-token-in-appsflyer\}
 
@@ -110,11 +109,10 @@ App Store のレビューや TestFlight での購入はサンドボックスト�
 
 ### アプリのコードを設定する \{#configure-your-app-code\}
 
-1. AppsFlyer SDK にコンバージョンコールバックを登録します。iOS では `AppsFlyerLibDelegate` プロトコル、Android では `AppsFlyerConversionListener` インターフェース、Unity では `IAppsFlyerConversionData` インターフェースを実装してください。React Native と Flutter では、`onInstallConversionData` メソッドにハンドラーを渡します。
-2. AppsFlyer がそのコールバックを呼び出すまで待機します。AppsFlyer は各インストールをサーバー側でアトリビューションするため、結果は起動時ではなく非同期でアプリに届きます。SDK はその後のセッションでも毎回コールバックを呼び出します。
-3. コールバック内で `getAppsFlyerUID` を使用してユーザーの AppsFlyer ID を取得し、`setIntegrationIdentifier()` を使って Adapty に渡します。この値があって初めて、Adapty のイベントが正しい AppsFlyer ユーザーに届きます。
-4. 同じコールバック内で、`updateExternalAttribution()` を使って AppsFlyer のアトリビューションデータを Adapty に渡します。これにより、どのキャンペーンがそのインストールを生み出したかを Adapty に伝えます。このメソッドは SDK バージョン 4.1 より前は `updateAttribution()` という名前でした。
-5. ステップ 3・4 と並行して実行するのではなく、`Adapty.identify()` を `await` してください。Adapty はアクティベーション時に匿名プロファイルを作成し、`identify()` が解決されると識別済みプロファイルに切り替わります。その切り替え中に設定された `appsflyer_id` は、切り替え後に引き継がれないことがあります。
+1. AppsFlyer SDKにコンバージョンコールバックを登録します。iOSでは`AppsFlyerLibDelegate`プロトコル、Androidでは`AppsFlyerConversionListener`インターフェース、Unityでは`IAppsFlyerConversionData`インターフェースを実装してください。React NativeとFlutterでは、代わりに`onInstallConversionData`メソッドにハンドラーを渡します。
+2. AppsFlyerがそのコールバックを呼び出すまで待ちます。AppsFlyerは自社サーバー上で各インストールのアトリビューションを処理するため、結果はアプリ起動時ではなく非同期で届きます。SDKは新しいセッションごとにコールバックを再度呼び出します。IDやアトリビューションを送信する前に、`Adapty.activate()`の完了を待ってください。`Adapty.identify()`が進行中の場合は、その成功も待つ必要があります。
+3. コールバック内で、AppsFlyer SDKからユーザーのAppsFlyer IDを読み取ります。Unityでは`getAppsFlyerId`を呼び出し、iOS、Android、React Native、Flutterでは`getAppsFlyerUID`を呼び出します。`setIntegrationIdentifier()`を使ってAdaptyにIDを渡してください。AdaptyはこのIDを使って、正しいAppsFlyerユーザーにイベントを送信します。
+4. 同じコールバック内で、`updateExternalAttribution()`を使ってAppsFlyerのアトリビューションデータをAdaptyに渡します。アトリビューションデータは、インストールを生み出したキャンペーンを特定します。このメソッドは、Adapty SDK 4.1以前は`updateAttribution()`という名前でした。
 
 完全なシーケンスについては、[iOS](ios-sdk-call-order)、[Android](android-sdk-call-order)、[React Native](react-native-sdk-call-order)、[Flutter](flutter-sdk-call-order)、[Unity](unity-sdk-call-order)、[Capacitor](capacitor-sdk-call-order)、[Kotlin Multiplatform](kmp-sdk-call-order) の各 SDK における呼び出し順序をご参照ください。
 
@@ -252,7 +250,7 @@ AdaptyのイベントはアプリのAppsFlyer SDKデバッグログには表示�
 
 ## AppsFlyer イベント構造 \{#appsflyer-event-structure\}
 
-Adapty は、イベントごとに `https://api3.appsflyer.com/inappevent/{app_id}` へ POST リクエストを1件送信し、`authentication` ヘッダーに S2S トークンを含めます。API 2 の場合は `https://api2.appsflyer.com/inappevent/{app_id}` を使用します。
+Adapty は、イベントごとに `https://api3.appsflyer.com/inappevent/{app_id}` へ POST リクエストを1件送信し、`authentication` ヘッダーに S2S トークンを含めます。API 2 の場合、Adapty は `https://api2.appsflyer.com/inappevent/{app_id}` にリクエストを送信し、`authentication` ヘッダーに Dev キーを含めます。
 
 ```json showLineNumbers
 {
@@ -335,21 +333,23 @@ Adapty はデフォルトで、収益に関連するイベントを独自のイ�
 
 まず[**Event feed**](event-feed)を開いてください。配信失敗の場合、AppsFlyerが返したエラーが表示されます。ほとんどの原因は以下のいずれかです：
 
-- **プロファイルに `appsflyer_id` がありません。** アプリが `getAppsFlyerUID` を呼び出し、その結果をすべてのプラットフォームで `setIntegrationIdentifier` に渡していることを確認してください — [アプリコードを設定する](#configure-your-app-code)を参照してください。
-- **そのプラットフォームのアプリ ID が設定されていません。** AppsFlyer はアプリを ID で識別するため、ID がないと Adapty はイベントを送信しません。iOS のイベントにはインテグレーションページの **iOS app ID** が必要です。Android のイベントには **App settings** > **Google Play** に設定されたパッケージ名が必要です — [Adaptyを設定する](#configure-adapty)を参照してください。
-- **iOS App ID に `id` プレフィックスが含まれています。** プレフィックス付きの ID で iOS イベントを送信すると、AppsFlyer に拒否されます。**iOS app ID** には数字のみを入力してください — [Bundle ID と Apple App ID を入力する](app-store-connection-configuration#enter-the-bundle-id-and-apple-app-id)を参照してください。
-- **購入がサンドボックストランザクションで、Sandbox キーが空です。** [サンドボックスデータを本番環境に混入させない](#keep-sandbox-data-out-of-production)を参照してください。
-- **イベントが** **Events** カードで**無効になっています。**
+- **プロファイルに `appsflyer_id` がありません。** Adapty SDK 4.9.0 以降、SDK はバックグラウンドで ID を Adapty に送信し、ネットワークエラー時は自動的にリトライします。配信をテストするには、テストデバイスをオンライン状態にしてアプリを開いたままにしてください。その後、Adapty ダッシュボードで[テストユーザーのプロファイル](profiles-crm)を更新してください。ID が存在しない、または AppsFlyer SDK の値と異なる場合は、そのプロファイルに対して[アプリが渡している ID](#configure-your-app-code) を確認してください。
 
-配信が成功しても、AppsFlyer がそのイベントを保持するとは限りません。AppsFlyer は正しい形式のリクエストに対しては `200 OK` を返しますが、`appsflyer_id` が実際のインストールと一致しないイベントは破棄されます。
+  Adaptyは、プロファイルにIDがなかったためにスキップされたイベントを自動的に再送信しません。IDが一致したら、[新しいサンドボックス購入をトリガーしてください](#verify-the-integration)。
+- **そのプラットフォームのアプリIDが見つかりません。** AppsFlyerはIDでアプリを識別するため、IDがなければAdaptyは何も送信しません。iOSイベントにはインテグレーションページの**iOS app ID**が必要です。Androidイベントには**App settings** > **Google Play**のパッケージ名が必要です。[Configure Adapty](#configure-adapty)を参照してください。
+- **iOS App IDに`id`プレフィックスが含まれています。** AppsFlyerはプレフィックス付きのIDで送信されたiOSイベントを拒否します。**iOS app ID**には数字のみを入力してください。[Enter the Bundle ID and Apple App ID](app-store-connection-configuration#enter-the-bundle-id-and-apple-app-id)を参照してください。
+- **購入がサンドボックストランザクションで、Sandboxキーが空です。** [Keep sandbox data out of production](#keep-sandbox-data-out-of-production)を参照してください。
+- **イベントが無効になっています**（**Events**カード内）。
+
+`appsflyer_id` の配信が成功しても、AppsFlyer がイベントを保持する保証はありません。AppsFlyer は適切な形式のリクエストに対して `200 OK` を返しますが、`appsflyer_id` が実際のインストールと一致しないイベントは破棄されます。
 
 #### 購入がオーガニックとして表示される \{#purchases-show-up-as-organic\}
 
-各 `appsflyer_id` は 1 つのインストールを識別し、その ID を持つすべてのイベントはそのインストールのアトリビューション（インストールを生み出したキャンペーン、またはオーガニックインストールの場合はなし）を継承します。AppsFlyer が新しいインストールをアトリビュートするには 20〜30 秒以上かかります。それ以前に届いたイベントは継承すべきアトリビューションが存在しないため、AppsFlyer はそれを未アトリビュートのオーガニックとしてマークします。
+各 `appsflyer_id` は 1 つのインストールを識別します。AppsFlyer はその ID を持つ購入を、インストールにつながったキャンペーンにアトリビュートします。インストールがオーガニックだった場合、購入もオーガニックとして表示されます。
 
-アプリ起動直後の購入がオーガニックとして報告されるのは想定内です。アプリ起動から数秒以内に開始されるトライアルがこれに該当します。これを回避するには、AppsFlyer がインストールの処理を完了するのに十分な時間だけ、ペイウォールの表示を遅らせてください。
+Adapty はイベントを AppsFlyer に転送する前に 5 分間待機します。イベントが到着した時点で AppsFlyer がインストールの処理を完了していない場合、購入がオーガニックとして表示されることがあります。
 
-すべてのイベントが（初回起動時の購入だけでなく）オーガニックと表示される場合、原因はタイミングではなくアトリビューションにあります。別のソースが先にそのプロファイルを取得している可能性があります。詳しくは[単一のアトリビューションソースを選択する](attribution-integration#select-a-single-attribution-source)を参照してください。
+すべての購入が AppsFlyer でオーガニックとして表示される場合は、AppsFlyer で各 `appsflyer_id` に関連付けられたインストールを確認してください。Adapty でキャンペーンが表示されない場合は、[Adapty が選択したアトリビューションソースを確認してください](attribution-integration#select-a-single-attribution-source)。
 
 #### 古いイベントが今日の日付で届く \{#old-events-arrive-with-todays-date\}
 

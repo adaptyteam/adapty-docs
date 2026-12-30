@@ -28,13 +28,15 @@ rank: 95
 
 ビルダーでフローまたはペイウォールをデザインした場合、ユーザーに表示するためにモバイルアプリのコードでレンダリングを心配する必要はありません。そのようなフローまたはペイウォールには、表示内容と表示方法の両方が含まれています。それでも、プレースメントを通じてIDを取得し、ビュー設定を取得してから、モバイルアプリで表示する必要があります。
 
-最適なパフォーマンスを確保するために、フローまたはペイウォールとその[ビュー設定](android-get-pb-paywalls#fetch-the-view-configuration)をできるだけ早く取得し、ユーザーに表示する前に画像のダウンロードが完了する十分な時間を確保することが重要です。
+最適なパフォーマンスを確保するために、フローまたはペイウォールとその[ビュー設定](android-get-pb-paywalls#fetch-the-view-configuration)をできるだけ早く取得し、ユーザーに表示する前に画像をダウンロードするための十分な時間を確保することが重要です。
 
 :::tip
-複数のプレースメントを一度にウォームアップするには、[`preloadFlows`](android-optimize-paywall-fetching#preload-placements)（Android SDK 4.1+）を呼び出してください。これはプレースメントのJSONのみをキャッシュするため、スクリーン構造と画像を取得するにはビュー設定を別途フェッチする必要があります。
+複数のプレースメントのフローJSONを事前にダウンロードするには、[`preloadFlows`メソッド](android-optimize-paywall-fetching#preload-placements)を呼び出してください（Android SDK 4.1.0以降）。まずキャッシュを確認するには、`getFlow`の`fetchPolicy`パラメーターに`AdaptyPlacementFetchPolicy.ReturnCacheDataElseLoad`を渡してください。レイアウトと画像のビュー設定は個別に取得してください。
+
+デバイスが初回起動時にオフラインであっても **All users** フローを提供するには、[フォールバックファイルをバンドル](fallback-flows)してください。
 :::
 
-フローまたはペイウォールを取得するには、`getFlow`メソッドを使用します：
+フローまたはペイウォールを取得するには、`getFlow`メソッドを呼び出します。
 
 <Tabs groupId="current-os" queryString>
 
@@ -82,11 +84,11 @@ Adapty.getFlow("YOUR_PLACEMENT_ID", AdaptyPlacementFetchPolicy.Default, TimeInte
 
 Parameters:
 
-| パラメータ | 必須/任意 | 説明 |
+| パラメーター | 有無 | 説明 |
 |---------|--------|-----------|
 | **placementId** | 必須 | 取得したい[プレースメント](placements)の識別子。Adapty ダッシュボードでプレースメントを作成する際に指定した値です。 |
-| **fetchPolicy** | デフォルト: `AdaptyPlacementFetchPolicy.Default` | <p>`fetchPolicy` は、SDK がフローまたはペイウォールをサーバーとデバイスキャッシュのどちらから先に取得するかの順序を設定します。`AdaptyPlacementFetchPolicy.Default` は `ReloadRevalidatingCacheData` のエイリアスです。このポリシーでは、SDK はサーバーに最新バージョンをリクエストします。リクエストが失敗した場合、SDK はキャッシュされたコピーを返すことができます。[クロスプレースメント A/B テスト](ab-test-types#crossplacement-ab-test-limitations)では、SDK はサーバーへのリクエストなしにキャッシュからユーザーに割り当てられたバリアントを返すことができます。</p><p></p><p>ユーザーのインターネット接続が不安定な場合は、`AdaptyPlacementFetchPolicy.ReturnCacheDataElseLoad` の使用をご検討ください。このポリシーは順序を逆にして、キャッシュを先に読み込み、キャッシュが存在しない場合のみサーバーにアクセスします。ユーザーは最新データを取得できない場合がありますが、接続状況に関わらず高速な読み込みを体験できます。キャッシュは定期的に更新されるため、ネットワークリクエストを避けるためにセッション中にキャッシュを使用しても安全です。</p><p></p><p>3つ目のポリシーである `AdaptyPlacementFetchPolicy.ReturnCacheDataIfNotExpiredElseLoad(maxAgeMillis)` は、両者の中間に位置します。キャッシュされたコピーが `maxAgeMillis` より新しい場合はキャッシュを先に読み込み、古くなるとサーバーにアクセスします。</p><p></p><p>キャッシュはアプリ再起動後も保持され、アプリのアンインストール時または手動クリーンアップによってのみ削除されることに注意してください。</p><p></p><p>Adapty SDK はフローとペイウォールをローカルで2層構造で保存します。1つ目は上記で説明した定期更新されるキャッシュ、もう1つは[フォールバックペイウォール](fallback-paywalls)です。また、より高速な取得のために CDN を使用し、CDN が利用できない場合に備えて独立したフォールバックサーバーも用意しています。SDK がローカルコピーにフォールバックした場合、ユーザーには古いバージョンが表示される可能性があります。</p> |
-| **loadTimeout** | デフォルト: 5秒 | <p>この値はメソッドのタイムアウト時間を制限します。Adapty サーバーが時間内に応答しないかエラーを返した場合、SDK はキャッシュされたフローを返します。キャッシュが存在せず、サーバーがタイムアウトまたはサーバーエラーを返した場合、SDK はフォールバックサーバー（プレースメントの **All Users** オーディエンスのみを提供する CDN コピー）にフローをリクエストします。最終手段として、SDK は[フォールバックファイル](android-use-fallback-paywalls)からフローを返します。</p><p>このメソッドは内部で複数のリクエストで構成される場合があるため、`loadTimeout` で指定した時間よりわずかに遅れてタイムアウトする場合があることに注意してください。</p><p>Android の場合: `TimeInterval` は拡張関数（例: `5.seconds`、`.seconds` は `import com.adapty.utils.seconds` から）または `TimeInterval.seconds(5)` で作成できます。制限を設けない場合は `TimeInterval.INFINITE` を使用してください。</p> |
+| **fetchPolicy** | デフォルト: `AdaptyPlacementFetchPolicy.Default` | <p>`fetchPolicy` は、SDK がサーバーとデバイスキャッシュをフローまたはペイウォールの取得時にどの順序で確認するかを設定します。`AdaptyPlacementFetchPolicy.Default` は `ReloadRevalidatingCacheData` のエイリアスです。このポリシーでは、SDK はサーバーから最新バージョンを取得します。リクエストが失敗した場合、SDK はキャッシュのコピーを返すことができます。</p><p>不安定な接続でのネットワークリクエストを減らすには、`fetchPolicy` に `AdaptyPlacementFetchPolicy.ReturnCacheDataElseLoad` を渡してください。SDK はまずキャッシュを確認し、一致するコピーがない場合はサーバーに問い合わせます。ユーザーには古いバージョンが表示される場合があります。`AdaptyPlacementFetchPolicy.ReturnCacheDataIfNotExpiredElseLoad(maxAgeMillis)` を使用すると、一致するコピーがない場合、またはコピーが `maxAgeMillis` ミリ秒より古い場合に、SDK はサーバーから新しいコピーを取得します。</p><p>Android SDK 4.9.0 以降では、ユーザーのセグメントが変わった際に、[キャッシュ優先ポリシー](android-optimize-paywall-fetching#preload-placements)を使用していても `getFlow` がサーバーからプレースメントを取得できます。</p><p>[クロスプレースメント A/B テスト](ab-test-types#crossplacement-ab-test-limitations)では、SDK はいずれのポリシーでもキャッシュからユーザーに割り当てられたバリアントを返すことができます。Adapty ダッシュボードで**テストユーザー**としてマークされたプロファイルの場合、SDK は常にサーバーに先に問い合わせます。</p><p>キャッシュはアプリの再起動後も保持されます。SDK は古いエントリを削除してスペースを確保する場合があります。</p> |
+| **loadTimeout** | デフォルト: 5秒 | <p>この値は、SDK がサーバーの応答を待つ最大時間を制限します。最小値は1秒です。リクエストが失敗またはタイムアウトした場合、SDK はキャッシュ、フォールバックサーバー、または[フォールバックファイル](android-use-fallback-paywalls)からコピーを返すことができます。Android SDK 4.9.0 以降では、[フォールバックの順序](android-use-fallback-paywalls#how-the-sdk-selects-a-fallback)はユーザーのセグメントによって決まります。SDK が[割り当て済みのクロスプレースメント A/B テストバリアント](android-use-fallback-paywalls#crossplacement-ab-tests)を取得すると、そのバリアントのみを返すことができます。</p><p>SDK が複数のリクエストを行う場合、`getFlow` は `loadTimeout` より長くかかることがあります。</p><p>タイムアウトを設定するには、`TimeInterval.seconds(5)` や `import com.adapty.utils.seconds` を使った `5.seconds` などの `TimeInterval` 値を渡してください。タイムアウトを無効にするには、`TimeInterval.INFINITE` を渡してください。</p> |
 
 レスポンスパラメーター:
 
@@ -102,14 +104,14 @@ Parameters:
 - **`false`** — プレースメントはBuilderのUIを持たないカスタムペイウォールです。[自分でレンダリング](present-remote-config-paywalls-android)してください。
 
 :::important
-[フローのステータス](builder-save-publish#flow-status)が **Unpublished changes** の場合、プレースメントは最後に公開されたバージョンを配信し続けます。すべての編集内容をユーザーに公開する準備ができたら、[フローを公開してください](builder-save-publish#publish-a-flow)。アプリが古いバージョンを表示している場合は、[プレースメント ID、オーディエンス、フェッチポリシーを確認してください](android-troubleshoot-flows#a-flow-doesnt-load)。
+[フローのステータス](builder-save-publish#flow-status)が **Unpublished changes** の場合、プレースメントは最後に公開されたバージョンを引き続き提供します。編集内容をユーザーに届ける準備ができたら、[フローを公開](builder-save-publish#publish-a-flow)してください。アプリが古いバージョンを表示している場合は、[プレースメント ID、オーディエンス、フェッチポリシーを確認](android-troubleshoot-flows#a-flow-doesnt-load)してください。
 :::
 
 <Tabs groupId="current-os" queryString>
 
 <TabItem value="kotlin" label="Kotlin" default>
 
-`getFlowConfiguration` メソッドを使用して、ビュー設定を読み込みます。
+ビュー設定を読み込むには、`getFlowConfiguration` メソッドを呼び出します。
 
 <Tabs groupId="android-sdk-version" queryString>
 <TabItem value="4.5" label="SDK 4.5 以降" default>
@@ -175,7 +177,7 @@ AdaptyUI.getFlowConfiguration(flow, loadTimeout = 10.seconds) { result ->
 </TabItem>
 <TabItem value="java" label="Java" default>
 
-`getFlowConfiguration` メソッドを使用して、ビュー設定を読み込みます。
+ビュー設定を読み込むには、`getFlowConfiguration` メソッドを呼び出します。
 
 <Tabs groupId="android-sdk-version" queryString>
 <TabItem value="4.5" label="SDK 4.5 or later" default>
@@ -251,7 +253,7 @@ AdaptyUI.getFlowConfiguration(flow, null, TimeInterval.seconds(10), result -> {
 
 通常、フローやペイウォールはほぼ瞬時に取得されるため、速度を意識する必要はありません。ただし、オーディエンスやプレースメントの数が多く、ユーザーのインターネット接続が不安定な場合、取得に想定以上の時間がかかることがあります。そのような状況では、何も表示しないよりも、デフォルトのフローまたはペイウォールを表示してスムーズなユーザー体験を提供したい場合があります。
 
-この問題を解決するには、`getFlowForDefaultAudience` メソッドを使用します。このメソッドは、**All Users** オーディエンス向けに指定されたプレースメントのフローまたはペイウォールを取得します。ただし、推奨される方法は、上記の[フロー/ペイウォールの取得](#fetch-flowpaywall)セクションで詳しく説明されているように、`getFlow` メソッドを使用してフローまたはペイウォールを取得することであることを十分に理解してください。
+デフォルトの **All users** オーディエンス向けにプレースメントのフローまたはペイウォールを取得するには、`getFlowForDefaultAudience` メソッドを呼び出します（Android SDK 4.0.0 以降）。
 
 <FlowDefaultAudienceWarning />
 
@@ -291,10 +293,10 @@ Adapty.getFlowForDefaultAudience("YOUR_PLACEMENT_ID", result -> {
 
 </Tabs>
 
-| パラメータ | 必須/任意 | 説明 |
+| パラメーター | 必須/任意 | 説明 |
 |---------|--------|-----------|
 | **placementId** | 必須 | [プレースメント](placements)の識別子。Adapty ダッシュボードでプレースメントを作成する際に指定した値です。 |
-| **fetchPolicy** | デフォルト: `AdaptyPlacementFetchPolicy.Default` | <p>`fetchPolicy` は、SDK がフローまたはペイウォールをサーバーとデバイスキャッシュのどちらから先に取得するかの順序を設定します。`AdaptyPlacementFetchPolicy.Default` は `ReloadRevalidatingCacheData` のエイリアスで、このポリシーでは SDK がサーバーから最新バージョンをリクエストします。リクエストが失敗した場合、SDK はキャッシュされたコピーを返すことがあります。[クロスプレースメント A/B テスト](ab-test-types#crossplacement-ab-test-limitations)では、SDK はサーバーリクエストなしにキャッシュからユーザーに割り当てられたバリアントを返すことがあります。</p><p></p><p>ただし、ユーザーが不安定なインターネット環境にあると思われる場合は、`AdaptyPlacementFetchPolicy.ReturnCacheDataElseLoad` の使用を検討してください。このポリシーは順序を逆にして、まずキャッシュを参照し、キャッシュが存在しない場合のみサーバーにアクセスします。ユーザーは常に最新のデータを取得できるわけではありませんが、インターネット接続が不安定でも高速な読み込みが実現できます。キャッシュは定期的に更新されるため、セッション中にネットワークリクエストを避けるために使用しても安全です。</p><p></p><p>3つ目のポリシー `AdaptyPlacementFetchPolicy.ReturnCacheDataIfNotExpiredElseLoad(maxAgeMillis)` は、両者の中間に位置します。キャッシュされたコピーが `maxAgeMillis` より新しい間はキャッシュを先に参照し、古くなった場合はサーバーにアクセスします。</p><p></p><p>キャッシュはアプリを再起動しても保持され、アプリのアンインストール時または手動でのクリーンアップ時にのみ削除されることに注意してください。</p> |
+| **fetchPolicy** | デフォルト: `AdaptyPlacementFetchPolicy.Default` | <p>`fetchPolicy` は、SDK がフローまたはペイウォールをサーバーとデバイスキャッシュのどちらから先に取得するかの順序を設定します。`AdaptyPlacementFetchPolicy.Default` は `ReloadRevalidatingCacheData` のエイリアスです。このポリシーでは、SDK はサーバーから最新バージョンをリクエストします。リクエストが失敗した場合、SDK はキャッシュされたコピーを返すことがあります。</p><p>不安定な接続でネットワークリクエストを減らすには、`fetchPolicy` に `AdaptyPlacementFetchPolicy.ReturnCacheDataElseLoad` を渡してください。SDK はまずキャッシュを確認し、一致するコピーがない場合にのみサーバーに問い合わせます。ユーザーには古いバージョンが表示される場合があります。`AdaptyPlacementFetchPolicy.ReturnCacheDataIfNotExpiredElseLoad(maxAgeMillis)` を使用すると、一致するコピーがない場合、またはコピーが `maxAgeMillis` ミリ秒より古い場合に、SDK がサーバーから新しいコピーをリクエストします。</p><p>Android SDK 4.9.0 以降では、`getFlowForDefaultAudience` は **All users** 向けの専用キャッシュを確認します。リクエストが失敗した場合、SDK はそのキャッシュと[フォールバックファイル](android-use-fallback-paywalls)を確認します。キャッシュとファイルの両方に一致するコピーが含まれている場合、SDK は新しい方のコピーを返します。</p><p>[クロスプレースメント A/B テスト](ab-test-types#crossplacement-ab-test-limitations)では、SDK はいずれのポリシーでもキャッシュからユーザーに割り当てられたバリアントを返すことができます。Adapty ダッシュボードで **Test user** としてマークされたプロファイルの場合、SDK は常にサーバーに先に問い合わせます。</p><p>キャッシュはアプリの再起動後も保持されます。SDK は容量を確保するために古いエントリを削除することがあります。</p> |
 
 ## アセットのカスタマイズ \{#customize-assets\}
 
@@ -434,12 +436,12 @@ Adapty.getPaywall("YOUR_PLACEMENT_ID", "en", AdaptyPlacementFetchPolicy.Default,
 
 Parameters:
 
-| パラメーター | 必須/任意 | 説明 |
+| パラメータ | 必須/任意 | 説明 |
 |---------|--------|-----------|
-| **placementId** | 必須 | 取得したい[プレースメント](placements)の識別子。Adapty ダッシュボードでプレースメントを作成する際に指定した値です。 |
-| **locale** | <p>任意</p><p>デフォルト: `en`</p> | <p>ペイウォールのローカライズ識別子。マイナス（**-**）文字で区切られた1つまたは2つのサブタグで構成される言語コードを指定します。最初のサブタグは言語、2番目は地域を表します。</p><p></p><p>例: `en` は英語、`pt-br` はブラジルポルトガル語を表します。</p><p>ロケールコードの詳細と推奨される使用方法については、[ローカライズとロケールコード](localizations-and-locale-codes)を参照してください。</p> |
-| **fetchPolicy** | デフォルト: `AdaptyPlacementFetchPolicy.Default` | <p>`fetchPolicy` は、SDKがキャッシュを使用できるかどうかではなく、どのレイヤーを最初に読み込むかを設定します。デフォルトでは、SDKはまずサーバーにアクセスし、リクエストが失敗した場合はキャッシュされたデータを返します。ユーザーが常に最新のデータを取得できるため、この設定を推奨します。</p><p></p><p>ただし、ユーザーが不安定なインターネット環境を使用していると考える場合は、`AdaptyPlacementFetchPolicy.ReturnCacheDataElseLoad` の使用を検討してください。これは順序を逆にして、まずキャッシュを読み込み、何もキャッシュされていない場合のみサーバーにアクセスします。ユーザーが最新のデータを取得できない場合もありますが、インターネット接続が不安定な状況でも読み込み時間が短縮されます。キャッシュは定期的に更新されるため、ネットワークリクエストを避けるためにセッション中に使用しても安全です。</p><p></p><p>3番目のポリシーである `AdaptyPlacementFetchPolicy.ReturnCacheDataIfNotExpiredElseLoad(maxAgeMillis)` は、両者の中間に位置します。キャッシュが `maxAgeMillis` より新しい場合はキャッシュを先に読み込み、古くなった場合はサーバーにアクセスします。</p><p></p><p>キャッシュはアプリの再起動後も保持され、アプリのアンインストール時または手動でクリアした場合にのみ消去されます。</p><p></p><p>Adapty SDKは、ペイウォールをローカルに2つのレイヤーで保存します：上記の定期更新キャッシュと[フォールバックペイウォール](fallback-paywalls)です。また、ペイウォールをより速く取得するためにCDNを使用し、CDNに接続できない場合のスタンドアロンフォールバックサーバーも備えています。このシステムは、インターネット接続が不安定な場合でも信頼性を確保しながら、常にペイウォールの最新バージョンを取得できるよう設計されています。</p> |
-| **loadTimeout** | デフォルト: 5秒 | <p>このメソッドのタイムアウト時間を制限する値です。Adaptyサーバーが時間内に応答しないか、エラーを返した場合、SDKはフォールバックサーバー（プレースメントの**All Users**オーディエンスのみを提供するCDNコピー）、キャッシュ、または[フォールバックファイル](android-use-fallback-paywalls)からペイウォールを返します。</p><p>まれに、このメソッドが `loadTimeout` で指定した時間よりわずかに遅くタイムアウトすることがあります。これは、内部的に複数のリクエストで構成される場合があるためです。</p><p>Android の場合: `TimeInterval` は拡張関数（`import com.adapty.utils.seconds` からインポートした `.seconds` を使用した `5.seconds` など）または `TimeInterval.seconds(5)` で作成できます。制限を設けない場合は `TimeInterval.INFINITE` を使用してください。</p> |
+| **placementId** | 必須 | 取得したい[プレースメント](placements)の識別子。Adapty ダッシュボードでプレースメントを作成した際に指定した値です。 |
+| **locale** | <p>任意</p><p>デフォルト: `en`</p> | <p>ペイウォールのローカライズ識別子。マイナス（**-**）で区切られた1つまたは2つのサブタグで構成される言語コードを指定します。最初のサブタグは言語、2番目のサブタグは地域を表します。</p><p></p><p>例: `en` は英語、`pt-br` はブラジルポルトガル語を表します。</p><p>ロケールコードおよびその推奨される使用方法については、[ローカライズとロケールコード](localizations-and-locale-codes)をご覧ください。</p> |
+| **fetchPolicy** | デフォルト: `AdaptyPlacementFetchPolicy.Default` | <p>`fetchPolicy` は、SDK がデバイスのキャッシュを読み取る順序とサーバーへの通信順序を設定します。どのポリシーでもキャッシュされたコピーを返せます。デフォルトでは、SDK はまずサーバーにアクセスし、リクエストが失敗した場合にキャッシュデータを返します。最新の公開バージョンを優先して取得するために、このポリシーを推奨します。</p><p></p><p>ただし、ユーザーが不安定なインターネット環境を使用している可能性がある場合は、`AdaptyPlacementFetchPolicy.ReturnCacheDataElseLoad` を検討してください。このポリシーは順序を逆にし、まずキャッシュを読み取り、キャッシュがない場合にのみサーバーにアクセスします。最新データが得られない場合もありますが、インターネット接続の状況に関わらず読み込みが速くなります。セッション中はネットワークリクエストなしでキャッシュされたペイウォールを返せます。</p><p></p><p>3番目のポリシー `AdaptyPlacementFetchPolicy.ReturnCacheDataIfNotExpiredElseLoad(maxAgeMillis)` は、両者の中間に位置します。キャッシュされたコピーが `maxAgeMillis` より新しい間はキャッシュを優先して読み取り、古くなるとサーバーにアクセスします。</p><p></p><p>キャッシュはアプリを再起動しても保持され、アプリのアンインストールまたは手動でのクリーンアップ時にのみ削除されます。</p><p></p><p>Adapty SDK はペイウォールをローカルに2層で保存します。上記の定期的に更新されるキャッシュと、[フォールバックペイウォール](fallback-paywalls)です。SDK は配信を高速化するために CDN からペイウォールを取得します。リクエストがタイムアウトした場合、SDK は別のフォールバックサーバーを試みることがあります。キャッシュまたはフォールバックのペイウォールは、最新の公開バージョンと異なる場合があります。</p> |
+| **loadTimeout** | デフォルト: 5秒 | <p>このメソッドのタイムアウト上限を設定します。Adapty サーバーが時間内に応答しないか、エラーを返した場合、SDK はフォールバックサーバー（プレースメントの **All Users** オーディエンスのみを提供する CDN コピー）、キャッシュ、または[フォールバックファイル](android-use-fallback-paywalls)からペイウォールを返します。</p><p>処理が内部で複数のリクエストで構成されている場合があるため、まれに `loadTimeout` で指定した時間より若干遅くタイムアウトすることがあります。</p><p>Android の場合: `TimeInterval` は拡張関数（`import com.adapty.utils.seconds` からインポートした `.seconds` を使用した `5.seconds` など）または `TimeInterval.seconds(5)` で作成できます。タイムアウトを無効にするには `TimeInterval.INFINITE` を渡してください。</p> |
 
 レスポンスパラメータ:
 
@@ -581,9 +583,9 @@ Adapty.getPaywallForDefaultAudience("YOUR_PLACEMENT_ID", "en", result -> {
 
 | パラメータ | 必須/任意 | 説明 |
 |---------|--------|-----------|
-| **placementId** | 必須 | [プレースメント](placements)の識別子。Adapty ダッシュボードでプレースメントを作成する際に指定した値です。 |
-| **locale** | <p>任意</p><p>デフォルト: `en`</p> | <p>[ペイウォールのローカライズ](add-remote-config-locale)の識別子。このパラメータは、マイナス（**-**）文字で区切られた1つ以上のサブタグで構成される言語コードを指定します。最初のサブタグは言語、2番目は地域を表します。</p><p></p><p>例: `en` は英語、`pt-br` はブラジルポルトガル語を表します。</p><p></p><p>ロケールコードの詳細および推奨する使用方法については、[ローカライズとロケールコード](localizations-and-locale-codes)をご覧ください。</p> |
-| **fetchPolicy** | デフォルト: `AdaptyPlacementFetchPolicy.Default` | <p>`fetchPolicy` は、SDKがどのレイヤーを最初に読み取るかを設定するもので、キャッシュを使用できるかどうかを制御するものではありません。デフォルトでは、SDKはまずサーバーにアクセスし、リクエストが失敗した場合にキャッシュデータを返します。ユーザーが常に最新のデータを受け取れるため、この設定を推奨します。</p><p></p><p>ただし、ユーザーが不安定なインターネット環境にいると考えられる場合は、`AdaptyPlacementFetchPolicy.ReturnCacheDataElseLoad` の使用を検討してください。これはその順序を逆にして、まずキャッシュを読み取り、キャッシュに何もない場合のみサーバーにアクセスします。最新のデータを取得できない可能性はありますが、インターネット接続が不安定な状況でも読み込み時間が短縮されます。キャッシュは定期的に更新されるため、ネットワークリクエストを避けるためにセッション中に使用しても問題ありません。</p><p></p><p>3つ目のポリシー `AdaptyPlacementFetchPolicy.ReturnCacheDataIfNotExpiredElseLoad(maxAgeMillis)` は、両者の中間に位置します。キャッシュのコピーが `maxAgeMillis` より新しい間はキャッシュを優先して読み取り、古くなったらサーバーにアクセスします。</p><p></p><p>キャッシュはアプリを再起動しても保持され、アプリを再インストールするか手動でクリアした場合にのみ削除されます。</p> |
+| **placementId** | 必須 | [プレースメント](placements)の識別子です。Adapty ダッシュボードでプレースメントを作成する際に指定した値です。 |
+| **locale** | <p>任意</p><p>デフォルト: `en`</p> | <p>[ペイウォールのローカライズ](add-remote-config-locale)の識別子です。このパラメータは、マイナス（**-**）文字で区切られた1つ以上のサブタグで構成される言語コードを指定します。最初のサブタグは言語を表し、2番目は地域を表します。</p><p></p><p>例: `en` は英語、`pt-br` はブラジルポルトガル語を表します。</p><p></p><p>ロケールコードおよび推奨される使い方については、[ローカライズとロケールコード](localizations-and-locale-codes)を参照してください。</p> |
+| **fetchPolicy** | デフォルト: `AdaptyPlacementFetchPolicy.Default` | <p>`fetchPolicy` は、SDK がデバイスのキャッシュを読み取る順序とサーバーへの接続方法を設定します。どのポリシーでも、SDK はキャッシュされたコピーを返すことができます。デフォルトでは、SDK はまずサーバーにアクセスし、リクエストが失敗した場合にキャッシュデータを返します。最新の公開バージョンを優先して取得するために、このポリシーを推奨します。</p><p></p><p>ただし、ユーザーが不安定なインターネット環境を使用していると考えられる場合は、`AdaptyPlacementFetchPolicy.ReturnCacheDataElseLoad` の使用を検討してください。このポリシーは順序を逆にして、まずキャッシュを読み取り、キャッシュが存在しない場合のみサーバーにアクセスします。ユーザーが常に最新データを取得できるとは限りませんが、インターネット接続が不安定な場合でも、読み込み時間を短縮できます。SDK はセッション中にネットワークリクエストなしでキャッシュされたペイウォールを返すことができます。</p><p></p><p>3番目のポリシーである `AdaptyPlacementFetchPolicy.ReturnCacheDataIfNotExpiredElseLoad(maxAgeMillis)` は、両者の中間に位置します。キャッシュが `maxAgeMillis` より新しい場合はキャッシュを優先して読み取り、古くなるとサーバーにアクセスします。</p><p></p><p>キャッシュはアプリを再起動しても維持され、アプリのアンインストール時または手動でクリアした場合のみ削除されます。</p> |
 
 ## アセットのカスタマイズ \{#customize-assets\}
 

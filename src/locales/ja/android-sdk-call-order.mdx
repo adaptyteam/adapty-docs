@@ -1,45 +1,47 @@
 ---
 title: "Android SDKの呼び出し順序"
-description: "Adapty SDKのメソッドを正しい順序で呼び出すことで、プレミアムアクセスの喪失、アトリビューションの欠落、断続的なADAPTY_NOT_INITIALIZEDエラーを回避できます。"
+description: "プレミアムアクセスの消失、アトリビューションの欠落、ADAPTY_NOT_INITIALIZEDエラーを防ぐために、Adapty SDKメソッドを正しい順序で呼び出す方法を説明します。"
 metadataTitle: "Android SDK 呼び出し順序 | Adapty ドキュメント"
 ---
 
-`Adapty.activate()` が完了してから、他のAdapty SDKメソッドを呼び出す必要があります。完了するまでSDKは状態を持ちません。`activate()` の前または並行して発行された呼び出しはすべて [`ADAPTY_NOT_INITIALIZED`](android-sdk-error-handling) で失敗します。
+アプリ起動時に `Adapty.activate()` を呼び出してください。`activate()` が返るまで待ってから、`identify()` や `getFlow()` などのメソッドを呼び出してください。SDKがまだ初期化されていない場合、これらの呼び出しは [`ADAPTY_NOT_INITIALIZED`](android-sdk-error-handling) エラーで失敗します。
 
-アプリがユーザーを認証し、起動後にカスタマーユーザーIDを取得する場合は、そのタイミングで `Adapty.identify()` を呼び出してください。`identify` の完了コールバックが発火するまで、ユーザー操作に関わるメソッドを呼び出さないようにしてください。`identify` と競合する呼び出しは、コールバックでエラーが返るか、アクティベーション時に作成された匿名プロファイルに対して処理されます。この状態になると、アトリビューション、`appsflyer_id` などのMMP ID、インストールの所有権が識別済みプロファイルに正しく引き継がれないことがあります。アプリがユーザーを認証しない場合は `identify` をスキップし、匿名プロファイルのまま利用を続けてください。
+ユーザーが起動後にサインインした場合は、カスタマーユーザーIDを `Adapty.identify()` に渡してください。サインイン済みユーザーへの呼び出しを行う前に、`identify()` のコールバックが成功を報告するまで待機してください。サインイン中に呼び出しを行うと、匿名プロファイルに影響したり、[`PROFILE_WAS_CHANGED`](android-sdk-error-handling) エラーで失敗したりする可能性があります。アプリがユーザーを識別しない場合は、`identify()` をスキップしてください。
 
-MMP・アナリティクスSDK（AppsFlyer、Adjust、Branch、PostHog）も同じルールに従います。先にそれらを初期化し、UIDコールバックを待ってから `Adapty.activate` を呼び出してください。そうしないと、MMP IDが一時的な匿名プロファイルに紐付けられ、識別済みプロファイルに必ずしも引き継がれません。AppsFlyer固有の詳細については、[AppsFlyer](appsflyer) を参照してください。
+モバイル計測パートナー（MMP）やアナリティクス SDK が連携 ID を提供するのを待つ間も、Adapty を有効化することができます。匿名ユーザーに ID が必要な連携の場合は、サインインを待たずに有効化後に ID を渡してください。具体例については、[AppsFlyer](appsflyer#configure-your-app-code) を参照してください。
 
 ## 正しい順序 \{#the-correct-order\}
 
-どのパスをたどるかは、カスタマーユーザーIDをいつ取得するか、そしてMMPやアナリティクスSDKを使用するかどうかによって異なります。
+起動時に Adapty を有効化してください。プロバイダーの SDK をいつ開始するか、またインテグレーション ID を渡すかどうかについては、各インテグレーションの手順に従ってください。`identify()` を呼び出す前にインテグレーション ID を待つ必要はありません。
 
-- **ステップ2と5**: すべてのアプリで必須です。SDKをアクティベートしてから、SDKメソッドを呼び出します。
-- **ステップ1と3**: MMPまたはアナリティクスSDK（AppsFlyer、Adjust、Branch、PostHog）を連携する場合のみ必要です。
-- **ステップ4**: アプリがユーザーを認証し、起動後にカスタマーユーザーIDを収集する場合のみ必要です。
+| タイミング | 呼び出し | 備考 |
+|---|---|---|
+| 起動時、カスタマーユーザーIDが判明している場合 | `Adapty.activate(context, AdaptyConfig.Builder("KEY").withCustomerUserId(...).build())` | SDKは識別済みプロファイルで起動します。 |
+| 起動時、カスタマーユーザーIDが不明な場合 | `customerUserId`なしで`Adapty.activate(context, AdaptyConfig.Builder("KEY").build())` | SDKは匿名プロファイルで起動します。 |
+| Adapty有効化の前後、連携仕様に応じて | MMPまたは分析SDKを初期化します。 | 例：Adaptyを有効化した後に[Singular SDK](singular#connect-your-app-to-singular)を起動します。 |
+| 有効化後、プロバイダーが連携IDを提供または変更したとき | `Adapty.setIntegrationIdentifier(AdaptyIntegrationIdentifier.appsflyerId(uid)) { error -> ... }` | `identify()`が進行中の場合は、完了を待ってから実行してください。複数のIDを一度に設定するには、識別子のリストを渡してください。 |
+| 起動後にユーザーがサインインしたとき | `Adapty.identify("YOUR_USER_ID") { error -> ... }` | Adaptyがプロファイルを切り替えた場合、`identify()`が完了した後、現在の各連携IDに対して`setIntegrationIdentifier()`を再度呼び出してください。 |
+| 有効化後 | 例：`getFlow`、`getPaywallProducts`、`restorePurchases`、`makePurchase`、`updateExternalAttribution`、`updateProfile` | `identify()`が進行中の場合は、完了を待ってから実行してください。プロバイダーが最終結果を返したら、速やかにアトリビューションを送信してください。 |
 
-アプリ起動時にカスタマーユーザーIDが取得できる場合は、`activate()` を呼び出す前に（ステップ2a）`AdaptyConfig.Builder` に渡してください。このパスでは匿名プロファイルが作成されないため、ステップ4は不要です。
+Adapty Android SDK 4.9.0 以降では、`setIntegrationIdentifier` と `updateExternalAttribution` は、SDK が現在のプロファイルのデータをキューに追加した時点で成功を報告します。いずれの呼び出しも、Adapty による配信確認を待ちません。
 
-| ステップ | 呼び出し                                                                                                          | タイミング                                                                                   | 備考                                                                                          |
-|------|---------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------|
-| 1    | MMP またはアナリティクス SDK（AppsFlyer、Adjust、PostHog、Branch）を初期化する                                     | アプリ起動時、最初に実行                                                                      | MMP の UID コールバック（例：`getAppsFlyerUID`）を待機すること。                                |
-| 2a   | `Adapty.activate(context, AdaptyConfig.Builder("KEY").withCustomerUserId(...).build())`                       | アプリ起動時、ステップ 1 の後に実行。カスタマーユーザー ID が取得済みの場合             | 推奨。匿名プロファイルは作成されない。                                                             |
-| 2b   | `Adapty.activate(context, AdaptyConfig.Builder("KEY").build())` （`customerUserId` なし）                      | アプリ起動時、ステップ 1 の後に実行。カスタマーユーザー ID がない場合（または収集しない場合） | Adapty が匿名プロファイルを作成する。                                                           |
-| 3    | `Adapty.setIntegrationIdentifier(AdaptyIntegrationIdentifier.appsflyerId(uid)) { error -> ... }`               | ステップ 2 の後、ユーザーアクションの呼び出し前に実行                                              | MMP の ID を正しいプロファイルに紐付けるために必須。複数の MMP をまとめて設定する場合はリストで渡す。 |
-| 4    | `Adapty.identify("YOUR_USER_ID") { error -> ... }`                                                            | ステップ 3 の後（MMP なしの場合はステップ 2 の後）、ステップ 5 の前に実行。パス 2b で認証を行う場合のみ | コールバックを使用すること。`identify` 実行中に並行して呼び出すと、匿名プロファイルに処理が紐付く可能性がある。 |
-| 5    | `getPaywall`、`getPaywallProducts`、`restorePurchases`、`makePurchase`、`updateExternalAttribution`、`updateProfile`  | `identify` を呼び出す場合はステップ 4 の後、それ以外はステップ 3 の後（MMP なしの場合はステップ 2 の後）      | これらの呼び出しには安定したプロファイルが必要。                                                             |
+SDK はバックグラウンドで高優先度にてデータを Adapty に送信します。そのため、ID やアトリビューションデータよりも先に購入情報が Adapty に届く場合があります。
+
+SDK がプロファイルを同期済みであれば、オフラインでもデータをキューに追加できます。ネットワークエラーにより配信できなかった場合、アプリの再起動後も SDK が自動的にリトライします。どちらのメソッドも、配信結果を別途報告しません。
+
+`identify()` が新しいカスタマーユーザーIDを匿名プロファイルにリンクする場合、キューに入っているデータはそのプロファイルに残ります。カスタマーユーザーIDが別のプロファイルに属している場合、SDKはそのプロファイルに切り替えます。キューに入っているデータは元のプロファイルに残ります。Adaptyがプロファイルを切り替えたかどうかを確認するには、`identify()` の前後で `AdaptyProfile.profileId` を比較してください。
 
 :::important
-これらのステップをスキップすると、再インストールユーザーのプレミアムアクセスが失われたり、プロファイルに `appsflyer_id` が記録されなかったり、誤ったオーディエンスに対してペイウォールが返されたりする原因となります。
+アプリが誤ったプロファイルのアクセスを確認したり、フローを取得したりすると、復帰ユーザーがプレミアムアクセスを失ったり、別のオーディエンス向けのペイウォールが表示されたりする可能性があります。AppsFlyer ID（`appsflyer_id`）を匿名プロファイルにのみ渡している場合、サインイン済みのプロファイルにはそのIDが存在しない可能性があります。
 :::
 
-## `updateProfile` 直後にプレースメントを取得する \{#fetching-a-placement-right-after-updateprofile\}
+## `updateProfile` 直後のプレースメント取得 \{#fetching-a-placement-right-after-updateprofile\}
 
-同じセッション内で `updateProfile` でカスタム属性を設定してからプレースメントを取得（`getPaywall`）する場合は、取得の前に `updateProfile` を await してください。同時に実行すると、SDK がまだ反映されていない属性からプレースメントのセグメントハッシュを計算してしまい、取得が完了するまでにリトライのラウンドトリップが発生することがあります。リトライ自体が失敗した場合は、[Android SDK のエラー処理](android-sdk-error-handling) を参照してください。
+`updateProfile` でカスタム属性を設定した場合は、コールバックが成功を返してから `getFlow` でプレースメントを取得してください。呼び出しが重なると、`getFlow` がユーザーの以前のセグメント ID を送信してしまう可能性があります。Adapty がその ID を拒否した場合、プロファイルのセグメント ID が変わっているときのみ、SDK は[リクエストを再試行](android-sdk-error-handling#slow-fetches-right-after-updateprofile)します。
 
-## Web2appおよびウェブファネル経由のインストール \{#web2app-and-web-funnel-installs\}
+## Web2appとウェブファネルのインストール \{#web2app-and-web-funnel-installs\}
 
-ユーザーがウェブチェックアウト（Stripe、Paddle）で購入し、後からネイティブアプリをインストールした場合、デバイス初回の `activate()` により新しい匿名プロファイルが作成されます。このプロファイルはウェブプロファイルとは紐付けられません。認証フローやインストールリファラーなどからアプリ起動前にカスタマーユーザーIDを解決できる場合は、`AdaptyConfig.Builder` に直接渡してください。それ以外の場合、`identify("YOUR_USER_ID")` を呼び出して `restorePurchases` を実行するまで、ウェブでの購入はデバイス上に表示されません。
+ユーザーがウェブ（StripeまたはPaddle）で購入した場合、チェックアウト時のカスタマーユーザーIDをSDK起動時に渡してください。IDが後から利用可能になる場合は、`identify("YOUR_USER_ID")` を呼び出し、アクセス確認の前にコールバックが成功を返すまで待機してください。新規インストール時の匿名プロファイルには、ユーザーのウェブプロファイルの購入履歴は含まれません。
 
 各ウェブチェックアウトで送信するメタデータについては、以下を参照してください。
 

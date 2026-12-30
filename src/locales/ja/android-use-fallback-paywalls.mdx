@@ -14,6 +14,7 @@ metadataTitle: "Androidでのフォールバックフローの使用 | Adapty �
 
 1. フォールバック設定ファイルを Android プロジェクトの `assets` または `res/raw` ディレクトリに移動します。
 2. 対象のフロー、ペイウォール、またはオンボーディングを取得する**前に** `.setFallback` メソッドを呼び出します。
+
 <Tabs groupId="current-os" queryString>
 <TabItem value="kotlin" label="Kotlin" default>
 ```kotlin showLineNumbers
@@ -50,6 +51,33 @@ Adapty.setFallback(location, callback);
 ```
 </TabItem>
 </Tabs>
+
 | パラメータ | 説明 |
 | :----------- | :----------------------------------------------------------- |
 | **location** | フォールバック設定ファイルの [FileLocation](https://android.adapty.io/adapty/com.adapty.utils/-file-location/-companion/) オブジェクト |
+
+## SDK がフォールバックを選択する仕組み \{#how-the-sdk-selects-a-fallback\}
+
+Android SDK 4.9.0 以降では、Adapty API へのリクエストがタイムアウトした場合やネットワークエラー・サーバーエラーが発生した場合に、`getFlow` および `getOnboarding` メソッドがフォールバックを検索します。SDK は以下の順序で最初に一致したものを返します（[クロスプレースメント A/B テストの例外](#crossplacement-ab-tests)を除く）。
+
+1. ユーザーの現在のセグメントに対してキャッシュされたバリアント（クロスプレースメント A/B テストに対するユーザーの適格性が変わった場合でも）。
+2. **All users** に対してキャッシュされたバリアント。
+3. フォールバックサーバーの **All users** バリアント。
+4. アプリにバンドルしたフォールバックファイルの **All users** バリアント。
+5. 同じプロファイルの以前のセグメントに対して SDK がキャッシュしたバリアント。
+
+### クロスプレースメント A/B テスト \{#crossplacement-ab-tests\}
+
+[クロスプレースメント A/B テスト](ab-test-types#crossplacement-ab-test-limitations)では、通常通りプレースメント ID を `getFlow` に渡してください。SDK がそのプレースメントに割り当てられたバリアントをリクエストすると、そのバリアントのみが返されます。
+
+リクエストがタイムアウトした場合、またはネットワークエラーやサーバーエラーで失敗した場合、SDK はキャッシュ内の割り当てられたバリアント ID を探し、次にフォールバックサーバー、最後にバンドルされたファイルを参照します。[フォールバックファイルはクロスプレースメント A/B テストを含みません](fallback-flows#limitations)。そのため、ファイルから割り当てられたバリアントを取得することはできません。
+
+最初のプレースメントで `getFlow` が成功したら、デバイスがオンラインの間に次のプレースメントの [`preloadFlows` メソッド](android-optimize-paywall-fetching#preload-placements) を呼び出してください。`preloadFlowsForDefaultAudience` メソッドは **All users** のフローのみをリクエストします。
+
+空白の画面を避けるため、`getFlow` が成功するまで現在の画面を表示し続けてください。フロー & ペイウォールビルダーのフローを使用する場合は、画面を切り替える前に `getFlowConfiguration` メソッドでレイアウトの読み込みが完了するまで待ってください。
+
+`getFlow` が `AdaptyResult.Error` を返す場合は、`result.error.adaptyErrorCode` でエラーコードを、`result.error.message` でメッセージを確認してください。
+
+- **接続エラー**: デバイスが再接続したら、同じプレースメント ID で `getFlow` を再試行してください。
+- **タイムアウト**: エラーコードが `REQUEST_FAILED` でメッセージに `Request timed out` と表示されている場合は、`loadTimeout` の値を増やして同じプレースメントで `getFlow` を再試行してください。
+- **バリアントが見つからない**: `BAD_REQUEST` エラーメッセージに `VARIATION_DOES_NOT_EXIST_ERROR` が含まれている場合は、アプリ内のプレースメント ID と Adapty ダッシュボードの ID を比較してください。プレースメントがテストに属しているか確認してください。エラーが続く場合は、[詳細ログを有効にして](sdk-installation-android#logging)、[ログをサポートに送信](android-sdk-error-handling#other-issues)してください。

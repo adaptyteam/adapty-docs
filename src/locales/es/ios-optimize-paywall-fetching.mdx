@@ -7,37 +7,42 @@ metadataTitle: "Optimizar la obtención de flows y paywalls | SDK de iOS | Docum
 Una obtención fiable de un flow o paywall en iOS hace tres cosas: renderiza rápido, devuelve la variación con la audiencia configurada y recurre al respaldo sin problemas cuando la red es lenta. Las reglas que se explican a continuación cubren los patrones de temporización, caché y respaldo para conseguirlo.
 
 :::tip
-Las reglas asumen que `Adapty.activate()` y `Adapty.identify()` ya se han resuelto. Consulta [Orden de llamadas en el SDK de iOS](ios-sdk-call-order).
+Espera a que `Adapty.activate()` termine. Si tu app llama a `Adapty.identify()`, espera también a que esa llamada finalice correctamente. Consulta [Orden de llamadas en el SDK de iOS](ios-sdk-call-order).
 :::
 
 ## Reglas y errores comunes \{#rules-and-pitfalls\}
 
 | Haz esto | No hagas esto | Por qué |
 |---|---|---|
-| Obtén el placement que vas a mostrar o calienta la caché con [`preloadFlows`](#preload-placements) (SDK 4.1+). | Lanza tus propias llamadas `getFlow` concurrentes al iniciar. | Una ráfaga de precarga manual bloquea el hilo principal y produce una pantalla en negro. `preloadFlows` está diseñado para esto y comparte un único presupuesto de timeout para todo el lote. |
-| Llama a `getFlow` después de que la atribución haya tenido tiempo de resolverse — por ejemplo, 1-2 segundos después de `activate` o tras dispararse `didLoadLatestProfile`. | Llama a `getFlow` en `App.init()`. | La atribución aún no ha llegado. El flow se resuelve contra la audiencia por defecto y omite silenciosamente los segmentos y la personalización de ASA. |
-| Mantén el `loadTimeout` predeterminado de 5 segundos o establece otro valor, y empaqueta un [archivo de respaldo](fallback-flows) que cubra todos los placements. | Pases a `getFlow` un `loadTimeout` tan grande que nunca se dispare. | Si el timeout nunca se activa, los usuarios con mala conectividad ven una pantalla en blanco hasta que la red responde — o cierran la app. |
+| Obtén el placement que vas a mostrar, o calienta la caché con [`preloadFlows`](#preload-placements) (SDK 4.1+). | Lanzar tus propias llamadas concurrentes a `getFlow` al arranque. | Una ráfaga de precarga manual bloquea el hilo principal y provoca una pantalla en negro. `preloadFlows` está diseñado para esto y comparte un único presupuesto de tiempo de espera para todo el lote. |
+| Si tu flow depende de la atribución, envía el resultado final del proveedor tras la activación. Si el usuario está iniciando sesión, espera a que `Adapty.identify()` tenga éxito primero. | Asumir que un breve retraso o el callback `didLoadLatestProfile` confirma la atribución. | En el SDK de iOS 4.9.0 y versiones posteriores, una llamada exitosa a [`updateExternalAttribution`](attribution-integration#manual-attribution) significa que el SDK puso los datos en cola. El SDK envía los datos a Adapty en segundo plano y reintenta en caso de errores de red. Si llamas a `getFlow` antes de que Adapty procese los datos, el usuario puede ver un flow para una audiencia diferente. |
+| Mantén el `loadTimeout` predeterminado de 5 segundos o establece otro valor, y adjunta un [archivo de respaldo](fallback-flows) para la audiencia **All users**. | Pasar a `getFlow` un `loadTimeout` tan grande que nunca se dispare. | Si el tiempo de espera nunca se dispara, los usuarios con mala conectividad ven una pantalla en blanco hasta que la red se resuelve, o cierran la app. |
 
-Cuando `loadTimeout` se activa en `getFlow`, el SDK devuelve la variante en caché si existe; de lo contrario, obtiene la variante de la audiencia predeterminada (**All Users**) dentro del tiempo restante. La segmentación se pierde para esa solicitud, no se retrasa: los segmentos y las audiencias basadas en atribución no se aplican al resultado.
+En iOS SDK 4.9.0 y versiones posteriores, si la solicitud a la API de Adapty supera el tiempo de espera, el método `getFlow` consulta la caché del dispositivo antes de contactar el servidor de respaldo. El SDK reserva parte del intervalo `loadTimeout` para el servidor de respaldo.
 
-Consulta [Obtener paywalls y productos personalizados](fetch-paywalls-and-products) para ver la referencia de los parámetros `fetchPolicy` y `loadTimeout`, y [Placements](placements) para elegir el placement adecuado.
+- **Sin variante asignada para este placement**: El SDK busca un flow en caché para el segmento actual del usuario y luego para **All users**. Si ninguno coincide, el SDK solicita el flow de **All users** desde el servidor de respaldo.
+- **Variante asignada en una [prueba A/B de Crossplacement](ab-test-types#crossplacement-ab-test-limitations)**: El SDK busca únicamente esa variante por ID en la caché y, si es necesario, en el servidor de respaldo. [Los archivos de respaldo excluyen estas variantes](fallback-flows#crossplacement-ab-tests).
+
+Consulta [Obtener paywalls y productos personalizados](fetch-paywalls-and-products) para la referencia de los parámetros `fetchPolicy` y `loadTimeout`, y [Placements](placements) para elegir el placement adecuado.
 
 ## Precargar placements \{#preload-placements\}
 
 :::info
-`preloadFlows` y `preloadFlowsForDefaultAudience` están disponibles a partir de la versión 4.1 del SDK.
+Los métodos `preloadFlows` y `preloadFlowsForDefaultAudience` requieren iOS SDK 4.1.0 o posterior.
 :::
 
-`preloadFlows` almacena en caché el JSON del flow con antelación — una solicitud por placement. Luego lo usas de la forma habitual: `getFlow` para el flow y `getFlowConfiguration` para su configuración de vista.
+La precarga necesita conexión a red. El SDK puede actualizar el JSON del flow en caché sin necesidad de actualizar la app. Para que el flow de **All users** esté disponible sin conexión en el primer arranque, [descarga un archivo de respaldo](fallback-flows#download-the-fallback-file) e inclúyelo en tu app. Para actualizarlo, publica una nueva versión de la app.
 
-`fetchPolicy` determina qué capa lee primero un `getFlow` posterior, no si puede acceder a la caché en absoluto:
+El método `preloadFlows` almacena en caché el JSON del flow con antelación. El SDK envía una solicitud por cada placement. Si Adapty rechaza un ID de segmento obsoleto, iOS SDK 4.9.0 y versiones posteriores reintentarán solo los placements afectados. Tras la precarga, llama a `getFlow` para recuperar el flow. Para un flow con un layout del Flow & Paywall Builder, llama a `getFlowConfiguration` para cargar el layout.
 
-- `.returnCacheDataElseLoad` lee primero la copia precargada y solo va a la red si no hay nada en caché. `.returnCacheDataIfNotExpiredElseLoad(maxAge:)` hace lo mismo mientras la copia sea más reciente que `maxAge`.
-- El valor predeterminado, `.reloadRevalidatingCacheData`, va primero a la red y cae de vuelta a la copia precargada cuando la solicitud falla o expira.
+El parámetro `fetchPolicy` establece el orden en que `getFlow` lee la caché del dispositivo y contacta con el servidor.
 
-Una precarga resulta útil en ambos casos, pero de forma distinta: una política de caché primero elimina la solicitud, mientras que la predeterminada la mantiene y obtiene una copia en caliente como respaldo.
+- `.returnCacheDataElseLoad` lee primero la copia precargada y solicita el flow al servidor si no hay ninguna copia en caché que coincida. `.returnCacheDataIfNotExpiredElseLoad(maxAge:)` solicita el flow al servidor si no hay ninguna copia que coincida o si la copia tiene al menos `maxAge` segundos de antigüedad.
+- El valor predeterminado, `.reloadRevalidatingCacheData`, normalmente solicita el flow al servidor primero. Si la solicitud falla o se agota el tiempo de espera, el SDK puede devolver una copia precargada que coincida.
 
-Úsalo cuando sepas qué placements necesitará la sesión pero no quieras mostrarlos todavía — por ejemplo, justo después de que resuelvan `activate` e `identify`, para el flow detrás de un botón que el usuario aún no ha pulsado.
+En iOS SDK 4.9.0 y versiones posteriores, `getFlow` omite los datos del placement de un segmento anterior si el segmento del usuario cambia después de una precarga. Si la caché no tiene una copia para el nuevo segmento, el SDK puede solicitar el flow al servidor incluso con una política de caché primero. Para los perfiles marcados como **Test user** en el Adapty Dashboard, el SDK contacta primero al servidor con cualquier política. Para otros usuarios en una [prueba A/B de Crossplacement](ab-test-types#crossplacement-ab-test-limitations), el SDK puede devolver la variante asignada desde la caché con cualquier política, incluso después de `maxAge`.
+
+Para precargar flows, llama al método `preloadFlows` cuando sepas qué placements va a necesitar la sesión. Por ejemplo, tras completar la activación y cualquier llamada de inicio de sesión, puedes precargar el flow asociado a un botón que el usuario aún no ha pulsado.
 
 <Tabs groupId="current-os" queryString>
 <TabItem value="swift" label="Swift" default>
@@ -81,10 +86,9 @@ Adapty.getFlow(placementId: "main_paywall", fetchPolicy: .returnCacheDataElseLoa
 
 **Comportamiento que debes conocer:**
 
-- El método solo lanza un error tras intentarlo con todos los placements, y el error agrupa los fallos individuales de cada placement. Un fallo en un placement no detiene a los demás.
-- Si un placement supera el tiempo límite o falla por un error de red, el SDK recurre a la variación de audiencia predeterminada para ese placement. El resto de fallos se notifican tal cual.
-- Si se agota el tiempo límite antes de que complete la obtención de la audiencia segmentada, el SDK aún intenta la variación de audiencia predeterminada dentro del tiempo restante.
-- La precarga solo calienta la caché. No devuelve contenido: para mostrarlo, sigue siendo necesario llamar a `getFlow`.
+- Si falla un placement, el SDK continúa con los demás. Un cambio de perfil puede interrumpir toda la llamada.
+- El SDK reserva parte de `loadTimeout` para una segunda solicitud. Si la primera solicitud supera el tiempo de espera o devuelve un error del servidor como HTTP 500, el SDK intenta precargar la variación de la audiencia predeterminada.
+- La precarga solo calienta la caché. No devuelve contenido: aún tienes que llamar a `getFlow` para mostrarlo.
 
 ### Lo que cubre una precarga \{#what-a-preload-covers\}
 
@@ -99,37 +103,41 @@ Un flow llega a la pantalla en capas. Una precarga cubre la primera, exactamente
 
 `getFlowConfiguration` busca el diseño en tres lugares, en este orden:
 
-1. La caché en disco del SDK, que persiste entre reinicios de la aplicación.
-2. Tu [paywall de respaldo](ios-use-fallback-paywalls) para SDK 4.4 o posterior, si lo descargaste después de publicar el flow por última vez.
-3. Adapty, a través de la red. Esto implica un viaje de ida y vuelta, incluso después de una precarga. El SDK realiza esta solicitud la primera vez que la aplicación muestra cada versión publicada del flow y, en SDK 4.6 y posterior, cuando el usuario [cambia a otra configuración regional](localizations-and-locale-codes#pass-the-users-languages-to-the-sdk). Después guarda el layout en la caché en disco.
+1. La caché en disco del SDK, que sobrevive a los reinicios de la aplicación.
+2. Tu [archivo de respaldo](ios-use-fallback-paywalls), si contiene el layout correspondiente. A partir del SDK de iOS 4.1.0, el SDK puede leer layouts desde el archivo. [Descarga el archivo para tu versión del SDK](fallback-flows#download-the-fallback-file) después de publicar el flow.
+3. Adapty, a través de la red. Esto implica un viaje de ida y vuelta, incluso después de una precarga. El SDK realiza esta solicitud la primera vez que la aplicación muestra cada versión publicada del flow y, en el SDK 4.6 y versiones posteriores, cuando el usuario [cambia a otra configuración regional](localizations-and-locale-codes#pass-the-users-languages-to-the-sdk). Luego guarda el layout en la caché en disco.
 
 Una vez que el SDK tiene el layout, empieza a cachear las imágenes de forma independiente a la llamada: no bloquea la pantalla y no hay ningún callback, método delegado ni error que informe cuándo termina.
 
 Cuando se activa el `loadTimeout` de `getFlowConfiguration`, el SDK no usa un respaldo: vuelve a solicitar el layout a la API de Adapty. El `loadTimeout` no limita esa segunda solicitud.
 
-### Descubre qué placement falló \{#find-out-which-placement-failed\}
+### Averigua qué placement ha fallado \{#find-out-which-placement-failed\}
 
-El error lanzado es un único `AdaptyError` que cubre todo el lote, con el código `networkFailed` (2005). Para ver los fallos individuales, lee su propiedad `preloadErrors` — un diccionario cuya clave es el ID del placement:
+Si algún placement falla de forma individual, el SDK lanza un `AdaptyError` con el código `networkFailed` (2005). Su propiedad `preloadErrors` lista cada fallo por ID de placement. Si `preloadErrors` es `nil`, gestiona el error para toda la llamada.
 
 ```swift showLineNumbers
 do {
     try await Adapty.preloadFlows(placementIds: ["onboarding", "main_paywall"])
 } catch {
-    for (placementId, placementError) in error.preloadErrors ?? [:] {
-        // log or retry the individual placement
+    if let failures = error.preloadErrors {
+        for (placementId, placementError) in failures {
+            print(placementId, placementError)
+        }
+    } else {
+        print(error)
     }
 }
 ```
 
-`preloadErrors` es `nil` para cualquier error que no provenga de una llamada de precarga, así que trata un valor `nil` como "no es un fallo de precarga" en lugar de "sin fallos".
+### Omitir la segmentación de audiencia \{#skip-audience-segmentation\}
 
-### Omitir la segmentación de audiencias \{#skip-audience-segmentation\}
-
-Para calentar la caché sin esperar a la segmentación de audiencias en absoluto, usa la variante de audiencia predeterminada:
+Para precargar flows para **All users** sin segmentación de audiencia, llama al método `preloadFlowsForDefaultAudience`. El SDK descarga el JSON del flow desde Adapty a la caché del dispositivo. El [paywall de respaldo](fallback-flows) que incluyes en tu app no se modifica. Si el usuario ya tiene una variante asignada para el placement en una prueba A/B entre placements, el SDK solicita esa variante por ID.
 
 ```swift showLineNumbers
 try await Adapty.preloadFlowsForDefaultAudience(placementIds: ["main_paywall"])
 ```
+
+En iOS SDK 4.9.0 y versiones posteriores, el SDK almacena en caché las variaciones de **All users** de forma independiente. Para consultar primero esa caché, llama a `getFlowForDefaultAudience` con `.returnCacheDataElseLoad`. `getFlow` puede seguir solicitando un flow personalizado al servidor.
 
 ## Mostrar medios de la primera pantalla desde el bundle de la app \{#show-first-screen-media-from-the-app-bundle\}
 
@@ -198,8 +206,8 @@ Para la referencia completa de `assetsResolver`, consulta [Personalizar assets](
 Para mercados con conectividad deficiente de forma habitual (zonas rurales, transporte público, regiones con problemas de enrutamiento):
 
 - Establece `fetchPolicy: .returnCacheDataElseLoad` en cada fetch excepto el primero.
-- Incluye un [archivo de respaldo](fallback-flows) en tu app. El archivo cubre todos los placements.
-- Equilibra `loadTimeout` entre velocidad y segmentación. Con un timeout más corto, los usuarios ven el respaldo antes. El respaldo sirve únicamente a la audiencia **All Users** e ignora los segmentos. Con un timeout más largo, el flow segmentado tiene más tiempo para cargarse.
-- [Mantén el flow ligero](flow-size), para que su layout se descargue antes.
+- Incluye un [archivo de respaldo](fallback-flows) en tu app. El archivo contiene el flow **All users** para cada placement y [excluye las pruebas A/B de Crossplacement](fallback-flows#crossplacement-ab-tests).
+- Ajusta `loadTimeout` según la velocidad y la precisión de segmentación. Con un timeout más corto, los usuarios ven el respaldo antes. El respaldo **All users** ignora los segmentos. Los usuarios dentro de una prueba A/B de Crossplacement siguen necesitando su variante asignada. Con un timeout más largo, el flow con segmentación tiene más tiempo para cargarse.
+- [Mantén el flow ligero](flow-size) para que su layout se descargue más rápido.
 - Actualiza al SDK 4.6 o posterior. Solo descarga el layout en el idioma predeterminado y en el primer idioma que coincida con [`preferredLocales`](localizations-and-locale-codes#pass-the-users-languages-to-the-sdk).
-- No condicionales la visualización del flow a `getProfile()`. Llama a `getFlow` de forma independiente para que un perfil lento no bloquee la UI.
+- No condicionales la visualización del flow a `getProfile()`. Llama a `getFlow` de forma independiente para que un perfil lento no bloquee la interfaz.

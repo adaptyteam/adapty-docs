@@ -48,15 +48,15 @@ Kimlik bilgilerinin altında, Adapty'den Branch'e gönderebileceğiniz üç grup
 
 **How the revenue data should be send** alanında **Gross revenue**, **Proceeds after store commission** veya **Proceeds after store commission and taxes** seçeneklerinden birini seçin. Geliri USD yerine kullanıcının ödeme yaptığı para biriminde raporlamak için **Report in the user's currency** onay kutusunu işaretleyin.
 
-<ZoomImage id="integrations-branch-events.webp" width="600px" alt="Adapty'nin gönderdiği etkinlik grupları ve isimlerini içeren Branch entegrasyonunun Olaylar kartı" />
+<ZoomImage id="integrations-branch-events.webp" width="600px" alt="Branch entegrasyonunun olay grupları ve Adapty'nin gönderdiği isimlerle Olaylar kartı" />
 
-Adapty'nin sağladığı varsayılan etkinlik adlarını kullanmanızı öneririz. Ancak ihtiyaçlarınıza göre etkinlik adlarını değiştirebilirsiniz.
+Adapty'nin sağladığı varsayılan olay adlarını kullanmanızı öneririz. Ancak ihtiyaçlarınıza göre olay adlarını değiştirebilirsiniz.
 
-Adapty, abonelik olaylarını sunucudan sunucuya entegrasyon aracılığıyla Branch'e gönderir; bu sayede tüm abonelik olaylarını Branch kontrol panelinizde görüntüleyebilir ve bunları edinme kampanyalarınızla ilişkilendirebilirsiniz.
+Adapty, seçtiğiniz abonelik olaylarını doğrudan Branch'e gönderir. Branch kontrol panelinde bu olayları edinim kampanyalarınıza bağlayabilirsiniz.
 
 ### Uygulamanızı Branch'e Bağlayın \{#connect-your-app-to-branch\}
 
-1. Bağlantıyı başlatmak için `.setIntegrationIdentifier()` SDK metodunu çağırın. Branch Identity ID'nizi `customerUserId` parametresine iletebilirsiniz.
+**Kullanıcı oturum açtığında**, uygulamanızın kullanıcı kimliğini Branch'in `setIdentity()` metoduna geçirin. Kişisel bilgi içermeyen bir kimlik kullanın. `setIdentity()` metoduna geçirdiğiniz kimlik, Adapty profilindeki [müşteri kullanıcı kimliğinden](identifying-users) farklıysa, `setIdentity()` değerini `setIntegrationIdentifier()` metoduna da geçirin. Kullanıcı oturumu kapattığında, kimliği temizlemek için Branch'in `logout()` metodunu çağırın.
 
   <SdkIntegrationNote />
 
@@ -64,8 +64,9 @@ Adapty, abonelik olaylarını sunucudan sunucuya entegrasyon aracılığıyla Br
   <TabItem value="swift" label="iOS (Swift)" default>
 
   ```swift showLineNumbers
+  Branch.getInstance().setIdentity("YOUR_USER_ID")
   do {
-      try await Adapty.setIntegrationIdentifier(.branchId(<BRANCH_IDENTITY_ID>))
+      try await Adapty.setIntegrationIdentifier(.branchId("YOUR_USER_ID"))
   } catch {
       // handle the error
   }
@@ -74,20 +75,13 @@ Adapty, abonelik olaylarını sunucudan sunucuya entegrasyon aracılığıyla Br
   <TabItem value="kotlin" label="Android (Kotlin)" default>
 
   ```kotlin showLineNumbers
-  // login and update attribution and identifier
-  Branch.getAutoInstance(this)
-      .setIdentity("YOUR_USER_ID") { referringParams, error ->
-          referringParams?.let { data ->
-              Adapty.updateExternalAttribution(data.toString(), AdaptyExternalAttributionProvider.BRANCH) { error ->
-                  if (error != null) {
-                      //handle the error
-                  }
-              }
-          }
+  val userId = "YOUR_USER_ID"
+  Branch.getInstance().setIdentity(userId)
+  Adapty.setIntegrationIdentifier(AdaptyIntegrationIdentifier.branchId(userId)) { error ->
+      if (error != null) {
+          // handle the error
       }
-
-  // logout
-  Branch.getAutoInstance(context).logout()
+  }
   ```
   </TabItem>
   <TabItem value="flutter" label="Flutter" default>
@@ -99,7 +93,7 @@ Adapty, abonelik olaylarını sunucudan sunucuya entegrasyon aracılığıyla Br
   try {
       await Adapty().setIntegrationIdentifier(
           key: "branch_id",
-          value: <BRANCH_IDENTITY_ID>,
+          value: "YOUR_USER_ID",
       );
   } on AdaptyError catch (adaptyError) {
       // handle the error
@@ -124,28 +118,37 @@ Adapty, abonelik olaylarını sunucudan sunucuya entegrasyon aracılığıyla Br
   </TabItem>
   </Tabs>
 
-2. Attribution verilerini kaydetmek için `.updateExternalAttribution()` metodunu (SDK sürüm 4.1 öncesinde `.updateAttribution()` olarak adlandırılıyordu) kullanın. Önceki adımda Branch kullanıcı kimliğini belirtmediyseniz, burada `networkUserId` parametresine iletin.
+**Branch bir oturum başlattığında**, attribution verisini callback'inden `updateExternalAttribution()` metoduna (`updateAttribution()` Adapty SDK 4.1 öncesinde) aktarın. Branch, Adapty aktivasyonu tamamlanmadan önce veriyi döndürürse, aktivasyon başarılı olana kadar veriyi saklayın. `Adapty.identify()` çalışıyorsa, tamamlanmasını bekleyin. Anonim kullanıcılar için, oturum açılmasını beklemeden attribution verisi gönderin. Adapty, [kaydedilmiş attribution'ın ne zaman değiştirilebileceğini](attribution-integration#select-a-single-attribution-source) sınırlandırır.
 
   <Tabs groupId="current-os" queryString>
   <TabItem value="swift" label="iOS (Swift)" default>
 
   ```swift showLineNumbers
-  class YourBranchImplementation {
-      func initializeBranch() {
-          // Branch iOS SDK'nın başlatma metodundan aldığınız attribution'ı Adapty'e aktarın.
-          Branch.getInstance().initSession(launchOptions: launchOptions) { (data, error) in
-              if let data {
-                  Adapty.updateExternalAttribution(data, provider: .branch)
-              }
-          }
+  // In the app delegate, pass the launch options from didFinishLaunchingWithOptions to initSession.
+  Branch.getInstance().initSession(launchOptions: launchOptions) { data, error in
+      if let data {
+          Adapty.updateExternalAttribution(data, provider: .branch)
       }
   }
   ```
   </TabItem>
   <TabItem value="kotlin" label="Android (Kotlin)" default>
 
+  Activity'nizin `onStart()` metodunda, [Branch oturumu](https://help.branch.io/developer-hub/android-basic-integration) callback'inden gelen attribution verilerini aktarın.
+
   ```kotlin showLineNumbers
-  //everything is in the above snippet for Android
+  Branch.sessionBuilder(this).withCallback { referringParams, error ->
+      if (error == null && referringParams != null) {
+          Adapty.updateExternalAttribution(
+              referringParams.toString(),
+              AdaptyExternalAttributionProvider.BRANCH
+          ) { adaptyError ->
+              if (adaptyError != null) {
+                  // handle the error
+              }
+          }
+      }
+  }.withData(intent.data).init()
   ```
   </TabItem>
   <TabItem value="flutter" label="Flutter (Dart)" default>
@@ -235,23 +238,23 @@ Adapty, [**Branch Entegrasyon sayfasındaki**](https://app.adapty.io/integration
 
 Parametreler:
 
-| Parametre                      | Tür    | Açıklama                                                                                                                      |
-|:-------------------------------|:-------|:------------------------------------------------------------------------------------------------------------------------------|
-| `branch_key`                   | String | Branch Key'iniz.                                                                                                              |
-| `name`                         | String | Branch etkinlik adı (Adapty etkinliğinden eşlenir, örn. "PURCHASE").                                                         |
-| `user_data`                    | Object | Kullanıcı bilgileri.                                                                                                          |
-| `user_data.os`                 | String | "Android" veya "iOS".                                                                                                        |
-| `user_data.developer_identity` | String | Kullanıcının Customer User ID'si.                                                                                             |
-| `user_data.country`            | String | Kullanıcının IP adresine göre ülke kodu.                                                                                      |
-| `user_data.ip`                 | String | Kullanıcının IP adresi.                                                                                                       |
-| `user_data.idfa`               | String | **Yalnızca iOS**. Reklamverenler için ID.                                                                                     |
-| `user_data.idfv`               | String | **Yalnızca iOS**. Satıcılar için ID.                                                                                         |
-| `user_data.aaid`               | String | **Yalnızca Android**. Google Advertising ID.                                                                                  |
-| `event_data`                   | Object | Standart etkinlik metrikleri (yalnızca PURCHASE ve benzeri etkinliklerde bulunur).                                            |
-| `event_data.transaction_id`    | String | Mağaza İşlem ID'si.                                                                                                           |
-| `event_data.revenue`           | Float  | Gelir miktarı.                                                                                                                |
-| `event_data.currency`          | String | Para birimi kodu (örn. "USD").                                                                                                |
-| `custom_data`                  | Object | Ayrıntılı etkinlik nitelikleri (mevcut tüm [etkinlik alanlarını](webhook-event-types-and-fields#for-most-event-types) içerir). |
+| Parametre                      | Tür    | Açıklama                                                                                                                |
+|:-------------------------------|:-------|:------------------------------------------------------------------------------------------------------------------------|
+| `branch_key`                   | String | Branch Key'iniz.                                                                                                        |
+| `name`                         | String | Branch olay adı (Adapty olayından eşlenir, örn. "PURCHASE").                                                            |
+| `user_data`                    | Object | Kullanıcı bilgileri.                                                                                                    |
+| `user_data.os`                 | String | "Android" veya "iOS".                                                                                                   |
+| `user_data.developer_identity` | String | Hem Branch'in `setIdentity()` hem de Adapty'nin `setIntegrationIdentifier()` metoduna ilettiğiniz ID. Profilde Branch ID yoksa Adapty, müşteri kullanıcı ID'sini; o da yoksa Adapty profil ID'sini gönderir. |
+| `user_data.country`            | String | Kullanıcının IP'sine göre ülke kodu.                                                                                    |
+| `user_data.ip`                 | String | Kullanıcının IP adresi.                                                                                                 |
+| `user_data.idfa`               | String | **Yalnızca iOS**. Reklamverenler için ID.                                                                               |
+| `user_data.idfv`               | String | **Yalnızca iOS**. Satıcılar için ID.                                                                                    |
+| `user_data.aaid`               | String | **Yalnızca Android**. Google Advertising ID.                                                                            |
+| `event_data`                   | Object | Standart olay metrikleri (yalnızca PURCHASE ve benzeri olaylarda bulunur).                                              |
+| `event_data.transaction_id`    | String | Mağaza İşlem ID'si.                                                                                                     |
+| `event_data.revenue`           | Float  | Gelir tutarı.                                                                                                           |
+| `event_data.currency`          | String | Para birimi kodu (örn. "USD").                                                                                          |
+| `custom_data`                  | Object | Ayrıntılı olay nitelikleri (tüm mevcut [olay alanlarını](webhook-event-types-and-fields#for-most-event-types) içerir). |
 
 ## Sorun Giderme \{#troubleshooting\}
 

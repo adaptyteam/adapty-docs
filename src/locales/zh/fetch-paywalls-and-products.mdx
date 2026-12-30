@@ -65,8 +65,8 @@ Adapty.getFlow(placementId: "YOUR_PLACEMENT_ID") { result in
 | 参数 | 是否必填 | 描述 |
 |---------|--------|-----------|
 | **placementId** | 必填 | [版位](placements)的标识符。这是您在 Adapty 看板中创建版位时指定的值。 |
-| **fetchPolicy** | 默认值：`.reloadRevalidatingCacheData` | <p>`fetchPolicy` 决定 SDK 优先从哪一层读取数据，而非是否可以使用缓存。默认情况下，SDK 会优先请求服务器，若请求失败则返回缓存数据。我们推荐此方式，因为它能确保用户始终获取最新数据。</p><p></p><p>不过，如果您认为用户的网络环境不稳定，可以考虑使用 `.returnCacheDataElseLoad`，该策略与默认策略顺序相反——优先读取缓存，仅在没有缓存时才请求服务器。用户获取的数据可能不是最新的，但无论网络状况如何，都能获得更快的加载速度。缓存会定期更新，因此在会话期间使用缓存以减少网络请求是安全的。</p><p></p><p>第三种策略 `.returnCacheDataIfNotExpiredElseLoad(maxAge:)` 介于两者之间：当缓存内容的存储时间短于 `maxAge` 秒时优先读取缓存，超过该时间则请求服务器。</p><p></p><p>请注意，缓存在应用重启后依然保留，仅在应用卸载重装或手动清理时才会清除。</p><p></p><p>Adapty SDK 将流程和付费墙存储在两层中：上文所述的定期更新缓存，以及[备用付费墙](fallback-paywalls)。我们还使用 CDN 以更快地获取流程和付费墙，并在 CDN 不可用时提供独立的备用服务器。</p> |
-| **loadTimeout** | 默认值：5 秒 | <p>该值限制此方法的超时时间。如果 Adapty 服务器未能及时响应或返回错误，SDK 将返回缓存的流程。如果没有缓存且服务器超时或返回服务器错误，SDK 会从备用服务器（仅服务于版位 **All Users** 目标受众的 CDN 副本）请求流程。作为最后手段，SDK 将从您的[备用文件](ios-use-fallback-paywalls)返回流程。</p><p></p><p>请注意，在极少数情况下，该方法的实际超时时间可能略晚于 `loadTimeout` 中指定的时间，因为底层操作可能涉及多个请求。</p> |
+| **fetchPolicy** | 默认值：`.reloadRevalidatingCacheData` | <p>`fetchPolicy` 设置 SDK 检查服务器和设备缓存以获取流程或付费墙的顺序。使用默认策略 `.reloadRevalidatingCacheData` 时，SDK 会从服务器请求最新版本。如果请求失败，SDK 可以返回缓存副本。</p><p>若要在网络不稳定时减少网络请求，可将 `fetchPolicy` 设置为 `.returnCacheDataElseLoad`。SDK 会优先检查缓存，仅在没有匹配副本时才联系服务器。用户可能会看到旧版本。使用 `.returnCacheDataIfNotExpiredElseLoad(maxAge:)` 时，SDK 优先检查缓存，如果副本不存在或缓存时间超过 `maxAge` 秒，则请求更新。</p><p>在 iOS SDK 4.9.0 及更高版本中，当用户的市场细分发生变化时，`getFlow` 会跳过来自上一个市场细分的版位数据。</p><p>对于在 Adapty 看板中标记为 **Test user** 的用户画像，无论使用哪种策略，SDK 都会优先联系服务器。对于参与[跨版位 A/B 测试](ab-test-types#crossplacement-ab-test-limitations)的其他用户，无论使用哪种策略，即使超过 `maxAge`，SDK 也可以从缓存中返回已分配的实验变体。</p><p>缓存在应用重启后仍然有效。SDK 可能会删除较旧的条目以释放空间。</p> |
+| **loadTimeout** | 默认值：5 秒 | <p>`loadTimeout` 参数限制 SDK 等待服务器响应的最长时间。如果请求失败，iOS SDK 4.9.0 及更高版本会检查设备缓存。</p><p>如果跨版位 A/B 测试为该版位分配了实验变体，SDK 会在缓存中按 ID 查找该实验变体，并在超时或服务器错误后在备用服务器上查找。[备用文件不包含这些实验变体](fallback-flows#crossplacement-ab-tests)。</p><p>否则，SDK 会检查当前市场细分的缓存，再检查 **All users** 的缓存。超时或服务器错误后，如果没有匹配的缓存副本，SDK 会从备用服务器请求 **All users** 的流程。作为最后手段，SDK 会检查您的[备用文件](ios-use-fallback-paywalls)。</p><p>如果 SDK 发出多个请求，`getFlow` 的执行时间可能超过 `loadTimeout`。</p> |
 
 <Tabs groupId="ios-sdk-version" queryString>
 <TabItem value="4.5" label="SDK 4.5 or later" default>
@@ -92,7 +92,9 @@ Adapty.getFlow(placementId: "YOUR_PLACEMENT_ID") { result in
 </Tabs>
 
 :::tip
-为了在用户需要使用流程之前填充缓存，可以调用 [`preloadFlows`](ios-optimize-paywall-fetching#preload-placements)（iOS SDK 4.1+）同时预加载多个版位。传入 `fetchPolicy: .returnCacheDataElseLoad` 即可在联网请求之前读取已预加载的缓存副本。
+如需提前下载多个版位的流程 JSON，可调用 [`preloadFlows` 方法](ios-optimize-paywall-fetching#preload-placements)（iOS SDK 4.1.0 及以上版本）。如需优先读取缓存，可在 `getFlow` 的 `fetchPolicy` 参数中传入 `.returnCacheDataElseLoad`。
+
+如需在设备首次启动时处于离线状态也能显示 **All users** 流程，请将[备用文件与应用一起打包](fallback-flows)。
 :::
 
 不要硬编码产品 ID！由于流程是远程配置的，可用的产品、产品数量以及特殊优惠（如免费试用）可能会随时间变化。请确保你的代码能处理这些情况。
@@ -158,21 +160,21 @@ Adapty.getPaywallProducts(flow: flow) { result in
 在 v4 中，`getPaywallProducts(flow:)` 返回的所有产品已包含优惠资格信息。v3 中单独的 `getPaywallProductsWithoutDeterminingOffer` 调用已被移除。
 :::
 
-## 通过默认目标受众流加速流的获取 \{#speed-up-flow-fetching-with-default-audience-flow\}
+## 使用默认目标受众流程加快流程加载速度 \{#speed-up-flow-fetching-with-default-audience-flow\}
 
-通常情况下，流的获取几乎是即时完成的，无需特别关注。但如果你有大量目标受众和版位，且用户的网络连接较差，获取流的时间可能会比预期更长。在这种情况下，你可能希望先展示一个默认流，以确保良好的用户体验，而不是让用户面对空白页面。
+通常情况下，流程的加载几乎是即时完成的，无需特别优化。但如果你设置了大量目标受众和版位，且用户的网络连接较差，流程的加载时间可能会超出预期。在这种情况下，你可以选择展示默认流程，以确保顺畅的用户体验，而不是让用户看到空白界面。
 
-要解决这个问题，你可以使用 `getFlowForDefaultAudience` 方法，该方法会获取指定版位中 **All Users** 目标受众的流程。但请务必了解，推荐的方式是通过 `getFlow` 方法获取流程，详见上方的[获取流程信息](fetch-paywalls-and-products#fetch-flow-information)章节。
+要获取版位中**所有用户**目标受众对应的流程，请调用 `getFlowForDefaultAudience` 方法（iOS SDK 4.0.0 及更高版本）。
 
 :::warning
 为什么我们推荐使用 `getFlow`
 
-`getFlowForDefaultAudience` 方法存在以下几个明显缺陷：
+`getFlowForDefaultAudience` 方法存在以下几个明显的不足：
 
-- **潜在的向后兼容性问题**：如果需要为不同的应用版本（当前版本和未来版本）展示不同的流程，可能会遇到挑战。要么设计出同时兼容当前（旧版）版本的流程，要么接受使用当前（旧版）版本的用户可能无法正常渲染流程的风险。
-- **失去精准定向**：所有用户都将看到为 **All Users** 目标受众设计的同一流程，这意味着你将失去个性化定向能力（包括基于国家、营销归因或自定义属性的定向）。
+- **潜在的向后兼容性问题**：如果您需要为不同的应用版本（当前版本和未来版本）展示不同的流程，可能会遇到挑战。您要么需要设计兼容当前（旧版）版本的流程，要么接受使用当前（旧版）版本的用户可能遇到流程无法渲染的问题。
+- **失去定向能力**：`getFlowForDefaultAudience` 请求的是默认目标受众，即 **All users**，因此 Adapty 会跳过针对国家、归因和自定义属性的筛选。参与[跨版位 A/B 测试](ab-test-types#crossplacement-ab-test-limitations)的用户仍可收到其分配的实验变体。
 
-如果您愿意接受这些缺点以换取更快的流程获取速度，请按如下方式使用 `getFlowForDefaultAudience` 方法。否则，请继续使用[上文](fetch-paywalls-and-products#fetch-flow-information)介绍的 `getFlow`。
+要将流程定向到用户的目标受众，请调用 [`getFlow` 方法](#fetch-flow-information)。
 :::
 
 <Tabs group="current-os">
@@ -204,8 +206,8 @@ Adapty.getFlowForDefaultAudience(placementId: "YOUR_PLACEMENT_ID") { result in
 
 | 参数 | 是否必填 | 描述 |
 |---------|--------|-----------|
-| **placementId** | 必填 | [版位](placements)的标识符。这是您在 Adapty 看板中创建版位时指定的值。 |
-| **fetchPolicy** | 默认值：`.reloadRevalidatingCacheData` | <p>`fetchPolicy` 决定 SDK 优先从哪一层读取数据，而非是否可以使用缓存。默认情况下，SDK 会优先请求服务器，若请求失败则返回缓存数据。我们推荐使用此方式，因为它能确保用户始终获取最新数据。</p><p></p><p>但如果您认为用户的网络连接不稳定，可以考虑使用 `.returnCacheDataElseLoad`，该策略将顺序颠倒——优先读取缓存，仅在没有缓存时才请求服务器。用户可能无法获取绝对最新的数据，但无论网络状况多差，加载速度都会更快。缓存会定期更新，因此在会话期间使用缓存来避免网络请求是安全的。</p><p></p><p>第三种策略 `.returnCacheDataIfNotExpiredElseLoad(maxAge:)` 介于两者之间：当缓存内容的存储时间不超过 `maxAge` 秒时优先读取缓存，超过后则请求服务器。</p><p></p><p>请注意，重启应用后缓存仍然保留，只有在重新安装应用或手动清理时才会被清除。</p> |
+| **placementId** | 必填 | [版位](placements)的标识符。这是你在 Adapty 看板中创建版位时指定的值。 |
+| **fetchPolicy** | 默认值：`.reloadRevalidatingCacheData` | <p>`fetchPolicy` 设置 SDK 检查服务器和设备缓存以获取流程或付费墙的顺序。使用默认策略 `.reloadRevalidatingCacheData` 时，SDK 会向服务器请求最新版本；若请求失败，SDK 可返回缓存副本。</p><p>若要在不稳定的网络环境下减少网络请求，可将 `fetchPolicy` 设为 `.returnCacheDataElseLoad`。此策略下 SDK 优先检查缓存，仅在没有匹配副本时才联系服务器，用户可能会看到旧版本。使用 `.returnCacheDataIfNotExpiredElseLoad(maxAge:)` 时，SDK 同样优先检查缓存，若副本不存在或已超过 `maxAge` 秒则请求更新。</p><p>在 iOS SDK 4.9.0 及更高版本中，`getFlowForDefaultAudience` 会检查专门针对 **All users** 的独立缓存。若请求失败，SDK 会依次检查该缓存和你的[备用文件](ios-use-fallback-paywalls)；若两者均包含匹配副本，SDK 返回较新的那个。</p><p>对于在 Adapty 看板中标记为 **Test user** 的用户画像，无论使用何种策略，SDK 都会优先联系服务器。对于参与[跨版位 A/B 测试](ab-test-types#crossplacement-ab-test-limitations)的其他用户，无论使用何种策略（即使超过 `maxAge`），SDK 都可从缓存中返回已分配的实验变体；若缓存中没有副本，SDK 会按 ID 请求该实验变体。</p><p>缓存在应用重启后仍会保留。SDK 可能会删除较旧的条目以释放空间。</p> |
 
 </SDKv4>
 
@@ -268,9 +270,9 @@ Adapty.getPaywall(placementId: "YOUR_PLACEMENT_ID", locale: "en") { result in
 | 参数 | 是否必填 | 描述 |
 |---------|--------|-----------|
 | **placementId** | 必填 | [版位](placements)的标识符。这是您在 Adapty 看板中创建版位时指定的值。 |
-| **locale** | <p>可选</p><p>默认值：`en`</p> | <p>[付费墙本地化](add-remote-config-locale)的标识符。该参数应为语言代码，由一个或多个子标签组成，子标签之间以连字符（**-**）分隔。第一个子标签表示语言，第二个子标签表示地区。</p><p></p><p>示例：`en` 表示英语，`pt-br` 表示巴西葡萄牙语。</p><p></p><p>有关语言环境代码及推荐使用方式的更多信息，请参阅[本地化与语言环境代码](localizations-and-locale-codes)。</p> |
-| **fetchPolicy** | 默认值：`.reloadRevalidatingCacheData` | <p>`fetchPolicy` 决定 SDK 优先从哪一层读取数据，而非是否可以使用缓存。默认情况下，SDK 优先请求服务器，若请求失败则返回缓存数据。我们推荐使用此方式，因为它可确保用户始终获取最新数据。</p><p></p><p>但如果您认为用户的网络环境不稳定，可考虑使用 `.returnCacheDataElseLoad`，该策略与默认策略相反——优先读取缓存，仅在缓存为空时才请求服务器。用户获取的数据可能不是最新的，但无论网络状况如何，加载速度都会更快。缓存会定期更新，因此在会话期间使用缓存以减少网络请求是安全的。</p><p></p><p>第三种策略 `.returnCacheDataIfNotExpiredElseLoad(maxAge:)` 介于两者之间：当缓存内容未超过 `maxAge` 秒时优先读取缓存，超过后则请求服务器。</p><p></p><p>请注意，重启应用后缓存仍然保留，只有在重新安装应用或手动清理时才会被清除。</p><p></p><p>Adapty SDK 将付费墙存储在两个层级中：上述定期更新的缓存以及[备用付费墙](fallback-paywalls)。我们还使用 CDN 加速付费墙的获取，并在 CDN 不可用时提供独立的备用服务器。该系统旨在确保您始终获取最新版本的付费墙，同时在网络不稳定的情况下也能保证可靠性。</p> |
-| **loadTimeout** | 默认值：5 秒 | <p>该值限制本方法的超时时间。若 Adapty 服务器未能及时响应或返回错误，SDK 将从备用服务器（仅提供版位 **All Users** 目标受众的 CDN 副本）、缓存或您的[备用文件](ios-use-fallback-paywalls)中返回付费墙。</p><p></p><p>请注意，在极少数情况下，该方法的实际超时时间可能略晚于 `loadTimeout` 中指定的时间，因为底层操作可能由多个请求组成。</p> |
+| **locale** | <p>可选</p><p>默认值：`en`</p> | <p>[付费墙本地化](add-remote-config-locale)的标识符。该参数应为由一个或多个子标签组成的语言代码，子标签之间以连字符（**-**）分隔。第一个子标签表示语言，第二个子标签表示地区。</p><p></p><p>示例：`en` 表示英语，`pt-br` 表示巴西葡萄牙语。</p><p></p><p>有关语言代码及推荐用法，请参阅[本地化与语言代码](localizations-and-locale-codes)。</p> |
+| **fetchPolicy** | 默认值：`.reloadRevalidatingCacheData` | <p>`fetchPolicy` 设置 SDK 读取设备缓存和请求服务器的顺序。所有策略均允许 SDK 返回缓存副本。默认情况下，SDK 优先请求服务器，若请求失败则返回缓存数据。我们推荐使用此策略以优先获取最新发布的版本。</p><p></p><p>但如果您认为用户的网络连接不稳定，可以考虑使用 `.returnCacheDataElseLoad`，该策略顺序相反——优先读取缓存，仅在没有缓存时才请求服务器。用户获取的数据可能不是最新的，但无论网络状况如何，加载速度都会更快。SDK 在会话期间可以无需网络请求直接返回缓存的付费墙。</p><p></p><p>第三种策略 `.returnCacheDataIfNotExpiredElseLoad(maxAge:)` 介于两者之间：当缓存副本的时间早于 `maxAge` 秒时优先读取缓存，超过该时间后则请求服务器。</p><p></p><p>请注意，重启应用后缓存仍然保留，只有在重新安装应用或手动清理时才会清除。</p><p></p><p>Adapty SDK 通过两层机制存储付费墙：上述定期更新的缓存，以及[备用付费墙](fallback-paywalls)。SDK 通过 CDN 获取付费墙以加快分发速度。如果请求超时，SDK 可以尝试独立的备用服务器。缓存或备用付费墙可能与最新发布的版本有所不同。</p> |
+| **loadTimeout** | 默认值：5 秒 | <p>该值限制此方法的超时时间。如果 Adapty 服务器未能及时响应或返回错误，SDK 将从备用服务器（CDN 副本，仅提供版位的 **All Users** 目标受众）、缓存或您的[备用文件](ios-use-fallback-paywalls)中返回付费墙。</p><p></p><p>请注意，在极少数情况下，该方法的实际超时时间可能略晚于 `loadTimeout` 中指定的值，因为底层操作可能由多个不同请求组成。</p> |
 
 不要硬编码产品 ID！由于付费墙是远程配置的，可用产品、产品数量以及特殊优惠（如免费试用）都可能随时变化。请确保你的代码能够处理这些情况。
 
@@ -414,8 +416,8 @@ Adapty.getPaywallForDefaultAudience(placementId: "YOUR_PLACEMENT_ID", locale: "e
 
 | 参数 | 是否必填 | 描述 |
 |---------|--------|-----------|
-| **placementId** | 必填 | [版位](placements)的标识符。这是您在 Adapty 看板中创建版位时所指定的值。 |
-| **locale** | <p>可选</p><p>默认值：`en`</p> | <p>[付费墙本地化](add-remote-config-locale)的标识符。该参数应为语言代码，由一个或多个子标签组成，子标签之间以减号（**-**）分隔。第一个子标签表示语言，第二个子标签表示地区。</p><p></p><p>示例：`en` 表示英语，`pt-br` 表示巴西葡萄牙语。</p><p></p><p>有关语言区域代码及推荐使用方式的更多信息，请参阅[本地化与语言区域代码](localizations-and-locale-codes)。</p> |
-| **fetchPolicy** | 默认值：`.reloadRevalidatingCacheData` | <p>`fetchPolicy` 用于设置 SDK 优先从哪一层读取数据，而非控制是否允许使用缓存。默认情况下，SDK 会优先请求服务器，若请求失败则返回缓存数据。我们推荐使用此方式，因为它能确保用户始终获取最新数据。</p><p></p><p>但如果您认为用户的网络环境不稳定，可以考虑使用 `.returnCacheDataElseLoad`，该策略的读取顺序相反——优先读取缓存，仅在缓存为空时才请求服务器。用户获取的数据可能不是最新的，但无论网络状况如何，都能获得更快的加载速度。缓存会定期更新，因此在会话期间使用缓存以减少网络请求是安全的。</p><p></p><p>第三种策略 `.returnCacheDataIfNotExpiredElseLoad(maxAge:)` 介于两者之间：当缓存内容的时效在 `maxAge` 秒以内时，优先读取缓存；超过该时效后则请求服务器。</p><p></p><p>请注意，缓存在应用重启后仍会保留，仅在应用卸载重装或手动清理时才会被清除。</p> |
+| **placementId** | 必填 | [版位](placements)的标识符。这是您在 Adapty 看板中创建版位时指定的值。 |
+| **locale** | <p>可选</p><p>默认值：`en`</p> | <p>[付费墙本地化](add-remote-config-locale)的标识符。该参数应为语言代码，由一个或多个子标签组成，子标签之间以连字符（**-**）分隔。第一个子标签表示语言，第二个子标签表示地区。</p><p></p><p>示例：`en` 表示英语，`pt-br` 表示巴西葡萄牙语。</p><p></p><p>有关语言区域代码及推荐使用方式的更多信息，请参阅[本地化与语言区域代码](localizations-and-locale-codes)。</p> |
+| **fetchPolicy** | 默认值：`.reloadRevalidatingCacheData` | <p>`fetchPolicy` 决定 SDK 读取设备缓存和请求服务器的顺序。所有策略均允许 SDK 返回缓存副本。默认情况下，SDK 优先请求服务器，若请求失败则返回缓存数据。我们推荐此策略以优先获取最新发布的版本。</p><p></p><p>但如果您认为用户的网络连接不稳定，可以考虑使用 `.returnCacheDataElseLoad`，该策略与默认策略顺序相反——优先读取缓存，仅在没有缓存时才请求服务器。用户获取的数据可能不是最新版本，但无论网络状况如何，加载速度都会更快。SDK 可在会话期间无需网络请求即可返回缓存的付费墙。</p><p></p><p>第三种策略 `.returnCacheDataIfNotExpiredElseLoad(maxAge:)` 介于两者之间：当缓存副本的存储时间小于 `maxAge` 秒时优先读取缓存，超过该时间后则请求服务器。</p><p></p><p>请注意，重启应用后缓存仍然保留，只有在重新安装应用或手动清理时才会被清除。</p> |
 
 </SDKv3>

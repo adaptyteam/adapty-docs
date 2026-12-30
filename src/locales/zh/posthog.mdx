@@ -24,23 +24,25 @@ Adapty 的订阅事件为你在 PostHog 中已追踪的所有数据增加了收�
 
 PostHog 通过一个叫做 `distinct_id` 的字符串来识别每个用户。整个集成能否正常运行，取决于 Adapty 与 PostHog 使用相同的 `distinct_id` 字符串。
 
-1. PostHog SDK 会为用户分配一个 `distinct_id`。首次启动时，这个字符串是设备范围内的匿名标识。你可以在登录时自定义其值，也可以在退出登录时将其重置。
-2. 每次应用启动时，在调用 `Adapty.activate()` 之后、用户发生任何购买行为之前，通过 `setIntegrationIdentifier()` 将 `distinct_id` 传递给 Adapty。Adapty 会将该值作为 `posthog_distinct_user_id` 附加到用户的 Adapty 用户画像中。
-3. 当用户开始试用或完成购买时，Adapty 服务器会将该事件连同 `distinct_id` 一起通过 PostHog 的 capture API 上报。整个交互过程在服务器之间完成，不经过你的应用。
-4. PostHog 会将事件关联到持有该 `distinct_id` 的用户，这样订阅收入数据就会与该用户在应用内的所有其他行为数据一起呈现。
+1. PostHog SDK 会为用户分配一个 `distinct_id`。首次启动时，该字符串是设备范围内的匿名 ID。但你可以在登录时设置自定义值，或在退出登录时重置它。
+2. 如果用户无需登录即可在应用内购买订阅或其他产品，请在每次启动时传入 PostHog 的 `distinct_id`。在 `Adapty.activate()` 完成后、首次购买前调用 `setIntegrationIdentifier()`。Adapty 会将该 ID 以 `posthog_distinct_user_id` 的形式存储在用户画像中。
+3. 当 Adapty 将事件转发至 PostHog 的 capture API 时，Adapty 会从用户画像中[选取 ID](#distinct-id-priority)。整个数据交换过程在服务端之间完成，不经过你的应用。
+4. PostHog 将该事件关联到持有该 `distinct_id` 的用户，这样订阅收入就会与该用户在应用内的其他所有行为数据一并显示。
 
-### 将 Adapty 的 ID 与 PostHog 的匹配 \{#match-adaptys-id-to-posthogs\}
+### 将 Adapty 的 ID 与 PostHog 匹配 \{#match-adaptys-id-to-posthogs\}
 
-两个系统必须对同一用户使用相同的 `distinct_id`，否则同一个人会被拆分成两个互不关联的实体。为避免这种情况，你有两种方式，具体选哪种取决于购买行为发生的时机。
+要在 PostHog 中将 Adapty 事件和应用事件归属到同一个用户，需要从两个来源发送相同的 `distinct_id`。具体发送哪个 ID，取决于你的应用是否要求用户登录后才能进行应用内购买。
 
-**如果购买需要登录**，在用户登录时调用 PostHog 的 `identify()`，并传入你的 **Customer User ID**。Adapty 在没有其他信息时默认使用该值，因此两个系统可以自动匹配。
+**如果你的应用要求每次购买都必须登录**，请在用户登录时使用 **Customer User ID** 调用 PostHog 的 `identify()`。除非你另外传入一个独立的 PostHog ID，否则 Adapty 会为已登录用户发送 customer user ID。
 
-**如果允许匿名用户购买**，请读取 PostHog 的 `distinct_id` 并通过 `setIntegrationIdentifier` 传递给 Adapty。在每次启动时于 `Adapty.activate()` 之后调用，并在每次 PostHog 执行 `reset()` 后再次调用。匿名用户画像没有 Customer User ID，因此 PostHog 自身的 ID 是两个系统之间唯一可以共享的值——详见[配置应用代码](#configure-your-app-code)。
+**如果用户无需登录即可进行应用内购买**，请在每次启动时于 `Adapty.activate()` 完成后读取 PostHog 当前的 `distinct_id`，并通过 `setIntegrationIdentifier()` 将其传递给 Adapty。由于匿名 Adapty 用户画像没有 customer user ID，两个系统都需要使用 PostHog ID。
+
+在 PostHog 的 `identify()` 或 `reset()` 执行后，再次读取当前的 `distinct_id`。如果你的应用调用了 `Adapty.identify()` 或 `Adapty.logout()`，请等待该调用成功后再[将 ID 传递给 Adapty](#configure-your-app-code)。
 
 无论采用哪种方式，该值都必须在重装后保持不变。Adapty 每次重装都会创建新的用户画像，PostHog 每台设备也会生成新的匿名 `distinct_id`，因此两个系统本身都无法跨越这道断层来维持用户身份。Adapty 确实能在用户的匿名用户画像之间传递付费访问权限，但那只是关联了访问等级，而非分析身份——继承的用户画像仍会以自己的 ID 发送事件。如果没有一个由你自己的后端管理的稳定 ID，重装后的订阅者在 PostHog 中会被识别为一个全新用户，只有续订记录，没有任何在此之前的购买记录。
 
 :::warning
-PostHog 在合并用户时会屏蔽某些特定值：`null`、`undefined`、`None`、`0`、`anonymous`、`guest`、`distinct_id`、`id`、`email`、`true`、`false`、`[object Object]`、`NaN`、空字符串，以及这些值的带引号变体。请确保你传入的值永远不会是其中之一。PostHog 建议使用 UUID，或在发送前对照上述列表进行校验。详见 [PostHog 身份识别指南](https://posthog.com/docs/product-analytics/identity-resolution)。
+PostHog 在合并事件历史记录时会屏蔽某些 ID。例如 `null`、`undefined`、`None`、`0`、`anonymous`、`guest`、`distinct_id`、`id`、`email`、`true`、`false`、`[object Object]`、`NaN`、空字符串以及这些值的带引号变体。请勿将上述任何值作为共享 ID 传入。PostHog 推荐使用 UUID。如需了解其他 ID 的限制规则，请查看 [PostHog 无效 ID 规则说明](https://posthog.com/docs/product-analytics/identify#what-happens-if-you-call-identify-or-alias-with-invalid-inputs)。
 :::
 
 ID 不匹配会导致数据碎片化——详见[一个用户在 PostHog 中显示为多个用户](#one-user-appears-as-several-persons-in-posthog)。
@@ -110,16 +112,12 @@ WHERE properties.environment = 'Production'
 
 ### 配置应用代码 \{#configure-your-app-code\}
 
-1. 向 PostHog SDK 获取当前的 `distinct_id`：
+如果你的应用要求用户登录后才能购买，请[在 PostHog 中使用客户用户 ID 识别用户](#match-adaptys-id-to-posthogs)。如果用户无需登录即可进行应用内购买，请按以下步骤操作。
 
-   - **每次应用启动时**，在调用 `Adapty.activate()` 之后、任何购买发生之前。PostHog 会将更早发生的事件归因到[另一个用户](#one-user-appears-as-several-persons-in-posthog)。
-   - **在 PostHog 的 `reset()` 之后**，大多数应用会在退出登录时调用此方法。`reset()` 会生成一个新的匿名 ID，且不会将其与之前的用户关联，因此过期的值会继续指向刚刚登出的用户。
-
-2. 通过 `setIntegrationIdentifier()` 将其传递给 Adapty。
-
-:::note
-调用 PostHog 的 `identify()` 后无需额外操作。PostHog 会将匿名用户与已识别用户合并，因此 Adapty 事件的解析方式不变。详见[将 Adapty 的 ID 与 PostHog 匹配](#match-adaptys-id-to-posthogs)。
-:::
+1. 在每次应用启动时，于 `Adapty.activate()` 完成后、首次购买前，读取 PostHog 当前的 `distinct_id`。
+2. 使用 `setIntegrationIdentifier()` 将 `distinct_id` 传递给 Adapty。
+3. 用户登录时，在 PostHog 的 `identify()` 执行后读取当前的 `distinct_id`。如果你的应用调用了 `Adapty.identify()`，需等待其成功后再将 ID 传递给 Adapty。
+4. 用户登出时，在 PostHog 的 `reset()` 执行后读取新的匿名 `distinct_id`。如果 Adapty 仍持有已登录用户的画像，请先调用 `Adapty.logout()` 并等待其成功，再将新 ID 传递给 Adapty。
 
 <SdkIntegrationNote />
 
@@ -276,27 +274,27 @@ Adapty 会发送你在 [PostHog 集成页面](https://app.adapty.io/integrations
 
 | 参数 | 类型 | 描述 |
 | --- | --- | --- |
-| `api_key` | String | 您的 PostHog **Project API key**。 |
-| `distinct_id` | String | 在 PostHog 中标识用户。Adapty 使用找到的第一个值——请参阅 [distinct ID 优先级](#distinct-id-priority)。 |
-| `timestamp` | ISO 8601 日期和时间 | 事件发生的时间。续订和试用转换可能是未来的时间——请参阅 [事件在 PostHog 中提前出现](#events-appear-in-posthog-before-they-happen)。 |
-| `event` | String | 您在 **Events** 卡片中设置的名称。 |
-| `properties` | Object | Adapty 的 [事件属性](messaging#event-properties)、[IP 和位置属性](#ip-and-location-properties) 以及 [`$set`](#person-properties)。若某属性没有值，Adapty 将忽略该属性。|
+| `api_key` | String | 你的 PostHog **Project API key**。 |
+| `distinct_id` | String | 在 PostHog 中标识用户。Adapty 按照[优先级顺序](#distinct-id-priority)发送第一个可用的 ID。 |
+| `timestamp` | ISO 8601 日期和时间 | 事件发生的时间。续订和试用转化的日期可能在未来——请参阅[事件在 PostHog 中提前出现](#events-appear-in-posthog-before-they-happen)。 |
+| `event` | String | 你在 **Events** 卡片中设置的名称。 |
+| `properties` | Object | Adapty 的[事件属性](messaging#event-properties)、[IP 和位置属性](#ip-and-location-properties)以及 [`$set`](#person-properties)。Adapty 会省略没有值的属性。|
 
 仅限 Webhook 的五个属性不会出现在此处——请参阅[限制](#limitations)。
 
 ### Distinct ID 优先级 \{#distinct-id-priority\}
 
-Adapty 使用检测到的第一个值：
+Adapty 按以下顺序在用户画像中查找并发送第一个找到的 ID：
 
 | 优先级 | 值 | 设置方 |
 | --- | --- | --- |
-| 1 | `posthog_distinct_user_id` | 你的 `setIntegrationIdentifier` 调用 |
+| 1 | `posthog_distinct_user_id` | 您的 `setIntegrationIdentifier` 调用 |
 | 2 | **Customer User ID** | `Adapty.activate()` 或 `Adapty.identify()` |
 | 3 | Adapty 内部用户画像 ID | Adapty，始终存在 |
 
-Adapty 会针对每个事件单独解析此优先级顺序，而非针对每个用户解析一次。如果某个事件在你调用 `setIntegrationIdentifier` 之前触发，它将以较低优先级的 ID 记录，PostHog 会为同一用户创建第二个用户记录。
+Adapty 在每次发送事件时都会检查用户画像。如果 Adapty 在保存 PostHog ID 之前就转发了匿名用户的购买事件，该事件会将 Adapty 用户画像 ID 作为 `distinct_id` 携带。PostHog 可能因此为同一用户创建第二个人员记录。
 
-在[将 Adapty 的 ID 匹配到 PostHog](#match-adaptys-id-to-posthogs) 中选择一种配置方式，然后在任何事件触发之前完成设置。对于已经分裂的用户，请参阅[同一用户在 PostHog 中显示为多个用户画像](#one-user-appears-as-several-persons-in-posthog)。
+从[将 Adapty ID 与 PostHog 关联](#match-adaptys-id-to-posthogs)中选择两种配置方案之一。对于已经拆分的人员记录，请参阅[一个用户在 PostHog 中显示为多个人员](#one-user-appears-as-several-persons-in-posthog)。
 
 ### IP 与位置属性 \{#ip-and-location-properties\}
 
@@ -346,54 +344,52 @@ Adapty 会针对每个事件单独解析此优先级顺序，而非针对每个�
 - 确认您要查找的事件已在集成设置中启用。
 - 如果您是自托管 PostHog，请确保服务器允许 Adapty 向 `/capture` 路径发起 POST 请求。配置成功并不代表此访问权限一定存在——Adapty 验证密钥有效性时使用的是另一个端点。
 
-#### `access_level_updated` 在事件流中显示为已跳过 \{#access_level_updated-shows-as-skipped-in-the-event-feed\}
+#### `access_level_updated` 在 Event feed 中显示为已跳过
 
 <AccessLevelUpdatedEventFeed />
 
-#### 一个用户在 PostHog 中显示为多个用户 \{#one-user-appears-as-several-persons-in-posthog\}
+#### 一个用户在 PostHog 中显示为多个人
 
-PostHog 无法撤销大多数已发生的用户拆分——请参阅[将 Adapty 的 ID 与 PostHog 的 ID 匹配](#match-adaptys-id-to-posthogs)。
+为了防止分裂，请[将应用程序和 Adapty 发送给 PostHog 的 ID 进行匹配](#match-adaptys-id-to-posthogs)。若要合并现有的事件历史记录，请[先验证两个 ID](#repair-an-existing-split)。
 
-##### ID 为何产生差异 \{#why-the-ids-diverge\}
+##### 为什么 ID 会出现分歧 \{#why-the-ids-diverge\}
 
-Adapty 发送的每个事件都携带来自用户 Adapty 用户画像的 `distinct_id`——参见 [Distinct ID 优先级](#distinct-id-priority)。Adapty 在发送事件时读取该值，而非在你的应用调用 `setIntegrationIdentifier` 时读取。如果 Adapty 事件的 `distinct_id` 与应用安装的内部 `distinct_id` 不同，PostHog 会将这两类事件归属于两个不同的用户。
+Adapty 发送的每个事件都会携带用户 Adapty 用户画像中的 `distinct_id`——详见[Distinct ID 优先级](#distinct-id-priority)。Adapty 在发送事件时读取该值，而非在你的应用调用 `setIntegrationIdentifier` 时读取。如果 Adapty 事件的 `distinct_id` 与应用安装的内部 `distinct_id` 不一致，PostHog 会将这两类事件归属于两个不同的用户。
 
-导致不匹配的原因有以下三种：
+如果用户无需登录即可进行应用内购买，请确认[你的应用在每个平台上都传入了当前的 PostHog ID](#configure-your-app-code)。
 
-1. **您的应用在某个平台上从未调用 `setIntegrationIdentifier`。** Adapty 会回退到 Customer User ID 或匿名用户画像 ID。请检查您发布的每个平台。
-2. **`setIntegrationIdentifier` 的调用时机过晚。** 在调用之前发生的订阅事件将携带回退 ID。
-3. **您通过 `identify()` 发送给 PostHog 的 ID 与您设置的集成标识符不一致。** Adapty 只保留您最后一次传入的值，不会自动更新。PostHog 的 `reset()` 会分配一个新的匿名 ID，而 Adapty 仍保留之前的值——因此每次调用 `reset()` 后都需要重新调用 `setIntegrationIdentifier`。
+1. **用户画像中没有 PostHog ID。** Adapty 会发送 customer user ID，如果该 ID 不存在，则发送 Adapty profile ID。
+2. **Adapty 在将 PostHog ID 保存到用户画像之前就已转发了事件。** 从 Adapty SDK 4.9.0 开始，SDK 会在后台将 ID 发送给 Adapty，并在网络错误时自动重试。Adapty 会使用当时用户画像中已有的 ID 转发事件。
+3. **用户画像中存有旧的 PostHog ID。** 在调用 PostHog 的 `identify()` 或 `reset()` 后，请确认你的应用将当前的 `distinct_id` 传递给了正确的 Adapty 用户画像。
 
-修复以上三点后，PostHog 就会为每个用户只记录一个身份。
+##### 在首次 identify() 调用时合并不同的用户 ID \{#merge-diverging-user-ids-at-the-first-identify-call\}
 
-##### 在首次调用 identify() 时合并分散的用户 ID \{#merge-diverging-user-ids-at-the-first-identify-call\}
-
-你的应用只有一次机会来协调这些分散的 ID：也就是**首次调用** PostHog 的 `identify()` 时。PostHog 会将应用安装产生的事件合并到你在该调用中指定的用户身份下，因此请使用 Adapty 发送的 ID——详见[将 Adapty 的 ID 与 PostHog 匹配](#match-adaptys-id-to-posthogs)。调用完成后，PostHog 会将该应用安装标记为已识别状态，并拒绝合并两个已识别的用户身份。
+用户登录时，在你应用中**首次调用** PostHog 的 `identify()` 时传入其稳定的登录 ID。[将相同的 ID 发送给 Adapty](#match-adaptys-id-to-posthogs)。PostHog 会将应用的匿名事件归属到该 ID 对应的用户。第二次调用 `identify()` 无法合并两个已识别用户的历史记录。
 
 ##### 检查被拒绝的合并 \{#check-for-a-refused-merge\}
 
-要确认 PostHog 将同一用户记录为两个独立人员，请在 PostHog 中打开 [**Data management** > **Ingestion warnings**](https://us.posthog.com/data-management/ingestion-warnings)，并查找 `Refused to merge an already identified user` 错误。
+要确认 PostHog 将同一用户记录为两个不同的人，请在 PostHog 中打开 [**Data management** > **Ingestion warnings**](https://us.posthog.com/data-management/ingestion-warnings)，查找 `Refused to merge an already identified user` 错误。
 
-当 ID 是 PostHog 的保留值之一时，PostHog 也会阻止合并——保留值列表请参见[将 Adapty 的 ID 与 PostHog 匹配](#match-adaptys-id-to-posthogs)。
+检查两个 `distinct_id` 中是否有一个与 [PostHog 的保留值](#match-adaptys-id-to-posthogs) 匹配。如果某个 ID 是保留值，PostHog 将拒绝合并这两条事件历史记录。
 
-##### 修复已存在的用户拆分 \{#repair-an-existing-split\}
+##### 修复已存在的用户分裂问题 \{#repair-an-existing-split\}
 
-`identify()` 和 `alias()` 都无法在[合并窗口](#merge-diverging-user-ids-at-the-first-identify-call)关闭后恢复已分裂的用户。只有 PostHog 的 `$merge_dangerously` 才能强制合并。PostHog 官方文档将其描述为不可逆操作，没有任何保护机制，仅用于一次性修复实现层面的问题。
+打开每个 PostHog 用户画像的 **Distinct IDs** 标签页。确认两个用户画像属于同一用户，并选择要保留哪一个。在另一个用户画像中，查看该 Distinct ID 下的 **Merge restrictions**。如果 PostHog 允许将该 ID 设为别名，请调用 [`alias()`](https://posthog.com/docs/product-analytics/identify#alias) 将其关联到要保留的用户画像。
 
-该操作以事件形式发送（而非设置项），需要指定两个用户。合并方向决定哪一个用户最终保留：
+如果 PostHog 阻止了别名操作，可以发送一个 `$merge_dangerously` 事件进行一次性修复。**此操作不可撤销。** PostHog 会跳过常规检查，请在发送事件前务必核实两个 ID。
 
 | 字段 | 值 |
 | --- | --- |
-| `distinct_id` | 合并后保留的用户 |
-| `properties.alias` | 被合并的用户——其事件和 `distinct_id` 将转移到保留方 |
+| `distinct_id` | 要保留的用户画像的 distinct ID |
+| `properties.alias` | 另一个用户画像的 distinct ID。PostHog 会将该用户画像的事件和 ID 转移到你要保留的用户画像中。 |
 
-在发送任何请求之前，先确定哪一方作为保留方。Adapty 用户画像保存了订阅历史，而您应用的用户画像保存了应用内行为数据。先对单个用户进行测试并验证结果，再进行批量修复。PostHog 的 [How to merge users](https://posthog.com/docs/product-analytics/identify#how-to-merge-users) 提供了各 SDK 对应的请求载荷。
+在为其他用户发送事件之前，请先验证单个用户的结果。PostHog 的 [How to merge users](https://posthog.com/docs/product-analytics/identify#how-to-merge-users) 中提供了示例载荷。
 
-#### PostHog 中的收入与 Adapty 数据图表不匹配 \{#revenue-in-posthog-doesnt-match-adapty-analytics\}
+#### PostHog 中的收入与 Adapty Analytics 不一致 \{#revenue-in-posthog-doesnt-match-adapty-analytics\}
 
-Adapty 和 PostHog 对相同事件的处理方式不同，几乎所有数据差异都源于此。
+Adapty 和 PostHog 对相同事件的处理方式不同，这些差异几乎是所有数据不匹配问题的根本原因。
 
-- **每个 Adapty 事件都包含三种收入金额，分别对应 [收入数据的发送方式](#configure-adapty) 中的三个选项。** 以下是它们与 PostHog 属性的对应关系：
+- **每个 Adapty 事件都携带三种收入金额，分别对应 [如何发送收入数据](#configure-adapty) 下的每个选项。** 以下是它们与 PostHog 属性的对应关系：
 
   | Adapty Analytics | 事件属性（美元） | 事件属性（买家货币） |
   | --- | --- | --- |

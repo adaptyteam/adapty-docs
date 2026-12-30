@@ -7,37 +7,42 @@ metadataTitle: "Tối ưu hóa việc tải Flow & Paywall | iOS SDK | Tài li�
 Một lần tải flow hoặc paywall đáng tin cậy trên iOS cần đảm bảo ba điều: hiển thị nhanh, trả về đúng biến thể dành cho đối tượng mục tiêu, và xử lý dự phòng linh hoạt khi mạng chậm. Các quy tắc dưới đây bao gồm thời điểm tải, caching và các mẫu fallback để đạt được điều đó.
 
 :::tip
-Các quy tắc này giả định rằng `Adapty.activate()` và `Adapty.identify()` đã được thực thi xong. Xem [Thứ tự gọi trong iOS SDK](ios-sdk-call-order).
+Hãy đợi `Adapty.activate()` hoàn tất. Nếu ứng dụng của bạn gọi `Adapty.identify()`, hãy đợi lệnh gọi đó thành công trước. Xem [Thứ tự gọi trong iOS SDK](ios-sdk-call-order).
 :::
 
 ## Quy tắc và những lỗi thường gặp \{#rules-and-pitfalls\}
 
-| Làm điều này | Đừng làm điều này | Tại sao |
+| Làm điều này | Không làm điều này | Lý do |
 |---|---|---|
-| Fetch placement bạn sắp hiển thị, hoặc làm ấm cache bằng [`preloadFlows`](#preload-placements) (SDK 4.1+). | Tự tạo các lệnh gọi `getFlow` đồng thời khi khởi động. | Một lần prefetch thủ công sẽ chặn luồng chính và gây ra màn hình đen. `preloadFlows` được thiết kế cho mục đích này và dùng chung một ngân sách timeout cho toàn bộ batch. |
-| Fetch `getFlow` sau khi attribution đã có thời gian resolve — ví dụ: 1–2 giây sau `activate` hoặc sau khi `didLoadLatestProfile` được kích hoạt. | Gọi `getFlow` tại `App.init()`. | Attribution chưa được xử lý xong. Flow sẽ resolve theo đối tượng mặc định và âm thầm bỏ qua các phân khúc cũng như cá nhân hóa ASA. |
-| Giữ nguyên `loadTimeout` mặc định 5 giây hoặc đặt giá trị khác, và đóng gói [file dự phòng](fallback-flows) để bao phủ mọi placement. | Truyền vào `getFlow` một `loadTimeout` lớn đến mức không bao giờ kích hoạt. | Nếu timeout không bao giờ kích hoạt, những người dùng có kết nối kém sẽ thấy màn hình trắng cho đến khi mạng phục hồi — hoặc đóng ứng dụng. |
+| Tải placement mà bạn sắp hiển thị, hoặc làm nóng cache bằng [`preloadFlows`](#preload-placements) (SDK 4.1+). | Tự gọi `getFlow` đồng thời nhiều lần khi khởi động. | Việc tự tạo burst prefetch sẽ chặn luồng chính và gây màn hình đen. `preloadFlows` được thiết kế cho mục đích này và chia sẻ một ngân sách timeout chung cho toàn bộ batch. |
+| Nếu flow của bạn phụ thuộc vào attribution, hãy gửi kết quả cuối cùng của provider sau khi kích hoạt. Nếu người dùng đang đăng nhập, hãy chờ `Adapty.identify()` thành công trước. | Giả định rằng một khoảng trễ ngắn hoặc callback `didLoadLatestProfile` xác nhận attribution. | Từ iOS SDK 4.9.0 trở lên, một lệnh gọi [`updateExternalAttribution` thành công](attribution-integration#manual-attribution) có nghĩa là SDK đã xếp hàng dữ liệu đó. SDK gửi dữ liệu đến Adapty trong nền và thử lại khi có lỗi mạng. Nếu bạn gọi `getFlow` trước khi Adapty xử lý dữ liệu, người dùng có thể thấy một flow dành cho đối tượng khác. |
+| Giữ nguyên giá trị mặc định `loadTimeout` là 5 giây hoặc đặt giá trị khác, và đóng gói [file dự phòng](fallback-flows) cho đối tượng **All users**. | Truyền cho `getFlow` một `loadTimeout` quá lớn đến mức không bao giờ kích hoạt. | Nếu timeout không bao giờ kích hoạt, người dùng có kết nối kém sẽ thấy màn hình trắng cho đến khi mạng ổn định — hoặc họ sẽ đóng ứng dụng. |
 
-Khi `loadTimeout` kích hoạt trên `getFlow`, SDK sẽ trả về biến thể đã được cache nếu có, nếu không thì sẽ lấy biến thể dành cho đối tượng mặc định (**All Users**) trong thời gian còn lại. Targeting sẽ bị mất cho yêu cầu đó, không phải bị trì hoãn: phân khúc và đối tượng dựa trên attribution không áp dụng cho kết quả.
+Trong iOS SDK 4.9.0 trở lên, nếu yêu cầu gửi đến Adapty API bị hết thời gian chờ, phương thức `getFlow` sẽ kiểm tra bộ nhớ cache của thiết bị trước khi kết nối với máy chủ dự phòng. SDK dành một phần khoảng thời gian `loadTimeout` cho máy chủ dự phòng.
 
-Xem [Lấy paywall và sản phẩm tùy chỉnh](fetch-paywalls-and-products) để tham khảo thông số `fetchPolicy` và `loadTimeout`, và [Placements](placements) để chọn placement phù hợp.
+- **Không có biến thể nào được gán cho placement này**: SDK tìm kiếm flow đã lưu trong cache cho phân khúc hiện tại của người dùng, sau đó tìm cho **All users**. Nếu không có cái nào phù hợp, SDK sẽ yêu cầu flow **All users** từ máy chủ dự phòng.
+- **Biến thể được gán trong một [A/B test Crossplacement](ab-test-types#crossplacement-ab-test-limitations)**: SDK chỉ tra cứu biến thể đó theo ID trong cache và, nếu cần, trên máy chủ dự phòng. [Các file dự phòng không bao gồm những biến thể này](fallback-flows#crossplacement-ab-tests).
 
-## Tải trước placement \{#preload-placements\}
+Xem [Tải paywall tùy chỉnh và sản phẩm](fetch-paywalls-and-products) để tham khảo các thông số `fetchPolicy` và `loadTimeout`, và [Placements](placements) để chọn placement phù hợp.
+
+## Tải trước các placement \{#preload-placements\}
 
 :::info
-`preloadFlows` và `preloadFlowsForDefaultAudience` khả dụng từ SDK phiên bản 4.1 trở lên.
+Các phương thức `preloadFlows` và `preloadFlowsForDefaultAudience` yêu cầu iOS SDK 4.1.0 trở lên.
 :::
 
-`preloadFlows` lưu flow JSON vào bộ nhớ cache trước — một request cho mỗi placement. Sau đó bạn sử dụng như bình thường: `getFlow` để lấy flow, `getFlowConfiguration` để lấy cấu hình view của nó.
+Việc tải trước cần có kết nối mạng. SDK có thể làm mới JSON flow đã được lưu cache mà không cần cập nhật ứng dụng. Để flow **All users** có thể hoạt động offline ngay từ lần khởi chạy đầu tiên, hãy [tải xuống file dự phòng](fallback-flows#download-the-fallback-file) và đóng gói vào ứng dụng của bạn. Để cập nhật file này, bạn cần phát hành phiên bản mới của ứng dụng.
 
-`fetchPolicy` quyết định layer nào mà `getFlow` đọc trước, chứ không phải là liệu nó có thể tiếp cận cache hay không:
+Phương thức `preloadFlows` lưu trữ JSON của flow vào bộ nhớ đệm trước. SDK gửi một request cho mỗi placement. Nếu Adapty từ chối một segment ID đã lỗi thời, iOS SDK 4.9.0 trở lên sẽ chỉ thử lại các placement bị ảnh hưởng. Sau khi preload, gọi `getFlow` để lấy flow. Đối với flow có layout từ Flow & Paywall Builder, gọi `getFlowConfiguration` để tải layout.
 
-- `.returnCacheDataElseLoad` đọc bản preload trước, chỉ ra mạng khi không có cache. `.returnCacheDataIfNotExpiredElseLoad(maxAge:)` hoạt động tương tự nhưng chỉ khi bản đó còn trẻ hơn `maxAge`.
-- Mặc định là `.reloadRevalidatingCacheData` — ra mạng trước, chỉ dùng bản preload khi request thất bại hoặc timeout.
+Tham số `fetchPolicy` xác định thứ tự mà `getFlow` đọc bộ nhớ đệm trên thiết bị và liên hệ với máy chủ.
 
-Dù chọn policy nào, preload đều có ích, nhưng theo cách khác nhau: policy ưu tiên cache sẽ loại bỏ hoàn toàn request, còn policy mặc định vẫn gửi request nhưng có sẵn bản dự phòng khi cần.
+- `.returnCacheDataElseLoad` đọc bản sao đã tải trước tiên và yêu cầu flow từ server nếu không có bản sao nào trong cache khớp. `.returnCacheDataIfNotExpiredElseLoad(maxAge:)` yêu cầu flow từ server nếu không có bản sao nào khớp hoặc bản sao đã cũ hơn `maxAge` giây.
+- Mặc định là `.reloadRevalidatingCacheData`, thường yêu cầu flow từ server trước. Nếu yêu cầu thất bại hoặc hết thời gian chờ, SDK có thể trả về bản sao đã tải trước khớp với yêu cầu.
 
-Dùng cách này khi bạn biết trước những placement nào sẽ cần trong phiên nhưng chưa muốn hiển thị ngay — ví dụ, ngay sau khi `activate` và `identify` hoàn thành, cho flow đằng sau một nút mà người dùng chưa nhấn.
+Trong iOS SDK 4.9.0 trở lên, `getFlow` sẽ bỏ qua dữ liệu placement từ phân khúc trước nếu phân khúc của người dùng thay đổi sau khi preload. Nếu cache không có bản sao cho phân khúc mới, SDK có thể gửi yêu cầu flow từ server ngay cả khi đang dùng chính sách cache-first. Với các hồ sơ người dùng được đánh dấu **Test user** trên Adapty Dashboard, SDK luôn liên hệ server trước bất kể chính sách nào. Với những người dùng khác trong [A/B test Crossplacement](ab-test-types#crossplacement-ab-test-limitations), SDK có thể trả về biến thể đã được gán từ cache với bất kỳ chính sách nào, kể cả sau khi hết `maxAge`.
+
+Để tải trước các flow, hãy gọi phương thức `preloadFlows` khi bạn biết những placement nào sẽ được dùng trong phiên. Ví dụ, sau khi quá trình kích hoạt và đăng nhập hoàn tất, bạn có thể tải trước flow ở sau một nút mà người dùng chưa nhấn.
 
 <Tabs groupId="current-os" queryString>
 <TabItem value="swift" label="Swift" default>
@@ -81,10 +86,9 @@ Adapty.getFlow(placementId: "main_paywall", fetchPolicy: .returnCacheDataElseLoa
 
 **Một số điều cần lưu ý về hành vi:**
 
-- Phương thức chỉ báo lỗi sau khi đã thử tất cả các placement, và lỗi trả về tổng hợp các lỗi từng placement riêng lẻ. Lỗi ở một placement không làm dừng các placement khác.
-- Nếu một placement hết thời gian chờ hoặc gặp lỗi mạng, SDK sẽ dùng biến thể đối tượng mặc định cho placement đó. Các lỗi khác được báo cáo nguyên trạng.
-- Nếu timeout xảy ra trước khi hoàn tất lần tải theo đối tượng mục tiêu, SDK vẫn thử biến thể đối tượng mặc định trong khoảng thời gian còn lại.
-- Preloading chỉ làm ấm cache. Nó không trả về nội dung — bạn vẫn phải gọi `getFlow` để hiển thị.
+- Nếu một placement thất bại, SDK vẫn tiếp tục xử lý các placement còn lại. Tuy nhiên, nếu có thay đổi hồ sơ người dùng, toàn bộ lệnh gọi sẽ bị gián đoạn.
+- SDK dành một phần thời gian `loadTimeout` cho lần request thứ hai. Nếu request đầu tiên hết thời gian chờ hoặc trả về lỗi server như HTTP 500, SDK sẽ thử preload biến thể dành cho đối tượng mặc định.
+- Preloading chỉ làm ấm bộ nhớ cache. Nó không trả về nội dung — bạn vẫn cần gọi `getFlow` để hiển thị.
 
 ### Những gì preload bao gồm \{#what-a-preload-covers\}
 
@@ -99,9 +103,9 @@ Một flow hiển thị trên màn hình theo từng lớp. Preload bao gồm l�
 
 `getFlowConfiguration` tìm kiếm layout theo thứ tự sau:
 
-1. Bộ nhớ đệm đĩa của SDK, tồn tại qua các lần khởi động lại ứng dụng.
-2. [File dự phòng](ios-use-fallback-paywalls) của bạn dành cho SDK 4.4 trở lên, nếu bạn đã tải xuống sau lần cuối bạn xuất bản flow.
-3. Adapty, qua mạng. Điều này tốn một lần round trip, ngay cả sau khi preload. SDK thực hiện yêu cầu này lần đầu tiên ứng dụng hiển thị mỗi phiên bản đã xuất bản của flow và, trên SDK 4.6 trở lên, sau khi người dùng [chuyển sang ngôn ngữ khác](localizations-and-locale-codes#pass-the-users-languages-to-the-sdk). Sau đó, SDK lưu layout vào bộ nhớ đệm đĩa.
+1. Bộ nhớ cache trên đĩa của SDK, tồn tại qua các lần khởi động lại ứng dụng.
+2. [File dự phòng](ios-use-fallback-paywalls) của bạn, nếu file đó chứa layout phù hợp. Bắt đầu từ iOS SDK 4.1.0, SDK có thể đọc layout từ file này. [Tải file cho phiên bản SDK của bạn](fallback-flows#download-the-fallback-file) sau khi bạn xuất bản flow.
+3. Adapty, qua mạng. Điều này tốn một lần round trip, ngay cả sau khi preload. SDK thực hiện yêu cầu này lần đầu tiên ứng dụng hiển thị mỗi phiên bản đã xuất bản của flow và, trên SDK 4.6 trở lên, sau khi người dùng [chuyển sang locale khác](localizations-and-locale-codes#pass-the-users-languages-to-the-sdk). Sau đó, SDK lưu layout vào bộ nhớ cache trên đĩa.
 
 Khi SDK đã có layout, nó bắt đầu cache hình ảnh độc lập với lời gọi đó: không giữ màn hình lại, không có callback, delegate method, hay lỗi nào báo cáo khi hoàn tất.
 
@@ -109,27 +113,31 @@ Khi `loadTimeout` của `getFlowConfiguration` kích hoạt, SDK không chuyển
 
 ### Tìm hiểu placement nào bị lỗi \{#find-out-which-placement-failed\}
 
-Lỗi được ném ra là một `AdaptyError` duy nhất bao phủ toàn bộ batch, với mã `networkFailed` (2005). Để xem từng lỗi riêng lẻ, hãy đọc thuộc tính `preloadErrors` của nó — một dictionary có khóa là placement ID:
+Nếu từng placement riêng lẻ bị lỗi, SDK sẽ ném ra `AdaptyError` với mã `networkFailed` (2005). Thuộc tính `preloadErrors` của nó liệt kê từng lỗi theo placement ID. Nếu `preloadErrors` là `nil`, hãy xử lý lỗi cho toàn bộ lệnh gọi.
 
 ```swift showLineNumbers
 do {
     try await Adapty.preloadFlows(placementIds: ["onboarding", "main_paywall"])
 } catch {
-    for (placementId, placementError) in error.preloadErrors ?? [:] {
-        // log or retry the individual placement
+    if let failures = error.preloadErrors {
+        for (placementId, placementError) in failures {
+            print(placementId, placementError)
+        }
+    } else {
+        print(error)
     }
 }
 ```
 
-`preloadErrors` là `nil` đối với bất kỳ lỗi nào không đến từ lệnh gọi preload, vì vậy hãy coi giá trị `nil` là "không phải lỗi preload" thay vì "không có lỗi".
-
 ### Bỏ qua phân khúc đối tượng \{#skip-audience-segmentation\}
 
-Để làm ấm bộ nhớ cache mà không cần chờ phân khúc đối tượng, hãy dùng biến thể default-audience:
+Để tải trước các flow cho **All users** mà không cần nhắm mục tiêu theo đối tượng, hãy gọi phương thức `preloadFlowsForDefaultAudience`. SDK sẽ tải file JSON của flow từ Adapty vào bộ nhớ cache của thiết bị. [File dự phòng](fallback-flows) mà bạn đóng gói cùng ứng dụng sẽ không thay đổi. Nếu người dùng đã được gán một biến thể cho placement trong A/B test đa placement, SDK sẽ yêu cầu biến thể đó theo ID.
 
 ```swift showLineNumbers
 try await Adapty.preloadFlowsForDefaultAudience(placementIds: ["main_paywall"])
 ```
+
+Trong iOS SDK 4.9.0 trở lên, SDK lưu cache các biến thể **All users** riêng biệt. Để kiểm tra cache đó trước, hãy gọi `getFlowForDefaultAudience` với `.returnCacheDataElseLoad`. `getFlow` vẫn có thể yêu cầu một flow có mục tiêu từ server.
 
 ## Hiển thị media màn hình đầu từ app bundle \{#show-first-screen-media-from-the-app-bundle\}
 
@@ -198,8 +206,8 @@ Media chưa được đóng gói vẫn hiển thị ngay: cấu hình view mang 
 Đối với các thị trường có kết nối kém liên tục (vùng nông thôn, phương tiện giao thông, khu vực bị ảnh hưởng bởi định tuyến mạng):
 
 - Đặt `fetchPolicy: .returnCacheDataElseLoad` cho mọi lần fetch trừ lần đầu tiên.
-- Đóng gói [file dự phòng](fallback-flows) vào app. File này bao gồm mọi placement.
-- Cân bằng `loadTimeout` giữa tốc độ và targeting. Timeout ngắn hơn thì người dùng thấy fallback sớm hơn. Fallback chỉ phục vụ đối tượng **All Users** và bỏ qua các phân khúc. Timeout dài hơn thì flow được nhắm mục tiêu có nhiều thời gian hơn để tải.
+- Đính kèm [file dự phòng](fallback-flows) vào ứng dụng. File này chứa flow **All users** cho mỗi placement và [loại trừ Crossplacement A/B test](fallback-flows#crossplacement-ab-tests).
+- Cân bằng `loadTimeout` giữa tốc độ và targeting. Với timeout ngắn hơn, người dùng thấy fallback sớm hơn. Fallback **All users** bỏ qua các phân khúc. Người dùng trong Crossplacement A/B test vẫn cần biến thể được chỉ định. Với timeout dài hơn, flow được nhắm mục tiêu có thêm thời gian để tải.
 - [Giữ flow nhẹ](flow-size), để layout tải xuống nhanh hơn.
-- Cập nhật lên SDK 4.6 trở lên. SDK chỉ tải xuống layout ở ngôn ngữ mặc định và ngôn ngữ đầu tiên khớp với [`preferredLocales`](localizations-and-locale-codes#pass-the-users-languages-to-the-sdk).
-- Đừng chặn việc hiển thị flow bằng `getProfile()`. Gọi `getFlow` độc lập để profile chậm không block giao diện.
+- Cập nhật lên SDK 4.6 trở lên. SDK chỉ tải xuống layout theo ngôn ngữ mặc định và ngôn ngữ đầu tiên khớp với [`preferredLocales`](localizations-and-locale-codes#pass-the-users-languages-to-the-sdk).
+- Đừng chặn việc hiển thị flow bằng `getProfile()`. Gọi `getFlow` độc lập để tránh trường hợp profile tải chậm làm chặn UI.

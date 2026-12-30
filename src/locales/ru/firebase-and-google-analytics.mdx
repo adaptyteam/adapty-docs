@@ -32,36 +32,38 @@ Adapty группирует пользователей по `subscription_state`
 
 ## Как работает интеграция \{#how-the-integration-works\}
 
-1. Когда пользователь впервые открывает ваше приложение, Firebase SDK создаёт уникальный идентификатор для этой установки — **Firebase App Instance ID**. Firebase и Google Analytics используют его, чтобы определить, с какой установки пришло то или иное событие.
+1. Когда пользователь впервые открывает ваше приложение, Firebase SDK создаёт уникальный идентификатор установки — **Firebase App Instance ID**. Firebase и Google Analytics привязывают каждое событие к установке через App Instance ID.
 2. Ваше приложение передаёт Firebase App Instance ID в SDK Adapty. Adapty связывает профиль пользователя с этой установкой Firebase.
-3. Когда пользователь совершает покупку, серверы Adapty пересылают событие в Firebase, прикрепляя Firebase App Instance ID. Данные передаются между серверами, минуя приложение.
-4. Firebase сопоставляет покупку с установкой, и вы видите покупки рядом со всеми остальными действиями пользователя в приложении.
+3. Когда пользователь совершает покупку, серверы Adapty пересылают событие в Firebase с прикреплённым Firebase App Instance ID. Данные обмениваются от сервера к серверу, минуя приложение.
+4. Firebase сопоставляет покупку с установкой, и вы можете видеть покупки вместе со всем остальным, что делал пользователь в приложении.
 
 :::note
-Firebase App Instance ID привязан к конкретному устройству. Когда один и тот же пользователь Adapty открывает приложение на другом устройстве, новый Firebase ID перезаписывает предыдущий. Используйте [customer user ID](identifying-users), чтобы сохранять идентичность пользователя на всех устройствах.
+Firebase App Instance ID привязан к конкретному устройству. Когда приложение отправляет Firebase ID с другого устройства для того же профиля Adapty, Adapty заменяет ID в этом профиле. Чтобы идентифицировать пользователя на нескольких устройствах, передавайте одинаковый [customer user ID](identifying-users) на каждом из них.
 :::
 
 ### Веб-покупки (Stripe и Paddle) \{#web-purchases-stripe-and-paddle\}
 
-Покупка через Stripe или Paddle попадает в Firebase только если покупатель предварительно запустил мобильное приложение. Firebase App Instance ID должен быть установлен **до** того, как произойдёт веб-покупка.
+Чтобы передать покупку через Stripe или Paddle в Firebase, Adapty нужен Firebase App Instance ID в профиле покупателя. Веб-касса не предоставляет этот ID. Передайте ID из мобильного приложения [при запуске](#configure-your-app-code), до того как покупатель перейдёт к оформлению заказа.
 
-Для покупок через App Store и Play Store это происходит автоматически. Они инициируются внутри мобильного приложения вместе с вызовом [`setIntegrationIdentifier`](#configure-your-app-code). Firebase ID уже присутствует в момент совершения покупки.
+Это же требование распространяется на покупки в App Store и Google Play. Начиная с Adapty SDK 4.9.0, `setIntegrationIdentifier` сообщает об успехе, когда SDK ставит ID в очередь. SDK отправляет ID в Adapty в фоновом режиме и автоматически повторяет попытку при ошибках сети.
 
-Stripe и Paddle — это покупки, совершённые вне приложения, через веб. Ваше мобильное приложение должно вызвать `setIntegrationIdentifier` при запуске — до того, как произойдёт какая-либо веб-покупка. Иначе у Adapty не будет идентификатора для привязки, и покупка никогда не попадёт в Firebase.
+Если в профиле нет ID в момент, когда Adapty пытается передать покупку, событие пропускается. Adapty не отправляет его повторно автоматически после сохранения ID.
 
 ### Ограничения \{#limitations\}
 
-- **Не инструмент атрибуции Google Ads.** Эта интеграция отправляет события Adapty в Firebase и Google Analytics для аналитики. Она не атрибутирует установки приложения к кампаниям Google Ads (UAC / Universal App Campaigns) и не разделяет платный и органический трафик. Для атрибуции установок используйте встроенную функцию [Атрибуция Adapty](adapty-user-acquisition).
-- **Исторические события попадают в Firebase при первом запуске пользователя.** Adapty не пересылает события, обработанные до включения интеграции. Но когда существующий подписчик впервые запускает сборку с SDK Adapty, Adapty получает его полную историю из стора и пересылает её как обычные события — при этом Firebase сопоставляет первичные покупки, продления, конверсии из пробного периода и разовые покупки с событием GA4 `purchase`, поэтому Adapty отправляет каждое восстановленное продление с данными о выручке. (Исторические данные также хранятся в экспортах Adapty в [S3](s3-exports) / [GCS](google-cloud-storage), однако импорт в Firebase не входит в эту интеграцию.)
-- **Покупки только через веб не попадают в Firebase.** Adapty пересылает покупки в Firebase через Firebase App Instance ID, установленный вашим мобильным приложением. У покупателей, которые ни разу не устанавливали приложение, нет этого ID — их покупки не попадают в Firebase. Подробнее см. раздел [Веб-покупки (Stripe и Paddle)](#web-purchases-stripe-and-paddle) выше; также рассмотрите [интеграцию FunnelFox с Firebase](https://funnelfox.com/docs/integrations/subscription-management/adapty) или веб-поток данных Google Analytics для отслеживания веб-покупок.
-- **На веб-покупки распространяются ограничения, специфичные для каждого стора.** См. [ограничения интеграции со Stripe](stripe#current-limitations) и [ограничения интеграции с Paddle](paddle#current-limitations).
+- **Не инструмент атрибуции Google Ads.** Эта интеграция отправляет события Adapty в Firebase и Google Analytics для аналитики. Она не атрибутирует установки приложения к кампаниям Google Ads (UAC / Universal App Campaigns) и не разделяет платный и органический трафик. Для атрибуции установок настройте [атрибуцию Adapty](adapty-user-acquisition).
+- **Исторические события попадают в Firebase при первом запуске пользователя.** Adapty не повторно отправляет события, обработанные до включения интеграции. Но когда существующий подписчик впервые запускает сборку с Adapty SDK, Adapty загружает его полную историю из стора и пересылает её как обычное событие — Firebase сопоставляет первоначальные покупки, продления, конверсии из триала и разовые покупки с событием GA4 `purchase`, поэтому Adapty отправляет каждое дозаполненное продление вместе с данными о выручке. (Прошлые данные также хранятся в экспортах Adapty [S3](s3-exports) / [GCS](google-cloud-storage), но импорт в Firebase не входит в эту интеграцию.)
+- **Покупатели только через веб не попадают в Firebase.** Adapty пересылает покупки в Firebase через Firebase App Instance ID, установленный вашим мобильным приложением. У покупателей, которые никогда не устанавливали приложение, нет ID — их покупки не попадают в Firebase. Подробности см. в разделе [Веб-покупки (Stripe и Paddle)](#web-purchases-stripe-and-paddle) выше; для веб-отслеживания рассмотрите [интеграцию FunnelFox с Firebase](https://funnelfox.com/docs/integrations/subscription-management/adapty) или веб-поток данных Google Analytics.
+- **На веб-покупки распространяются ограничения, специфичные для конкретного стора.** См. [ограничения интеграции со Stripe](stripe#current-limitations) и [ограничения интеграции с Paddle](paddle#current-limitations).
 
 ## Инструкция по настройке \{#setup-instructions\}
 
-### Настройка Firebase \{#configure-firebase\}
+### Настройте Firebase \{#configure-firebase\}
 
-1. Откройте [Firebase Console](https://console.firebase.google.com/) и выберите или создайте проект. Чтобы производственная аналитика не смешивалась с событиями из песочницы, используйте отдельный проект Firebase для dev-сборок.
-2. Привяжите проект к свойству Google Analytics. Firebase предложит это при создании проекта, или добавьте позже через **Project settings** > **Integrations** > **Google Analytics**.
+Чтобы события из сборок для разработки не попадали в продакшн-аналитику, подключите отдельное тестовое приложение Adapty к тестовому проекту Firebase. В [настройках интеграции](#configure-adapty) тестового приложения укажите Firebase app ID и API secret тестового проекта. Настройте сборку для разработки с этим проектом Firebase и публичным SDK-ключом тестового приложения Adapty.
+
+1. Откройте [Firebase Console](https://console.firebase.google.com/) и выберите или создайте проект.
+2. Привяжите проект к свойству Google Analytics. Firebase предложит это во время создания проекта, либо добавьте позже через **Project settings** > **Integrations** > **Google Analytics**.
 
     <ZoomImage id="firebase-analytics-integration-settings.webp" width="700px" alt="Adapty Dashboard Firebase integration settings page" />
 
@@ -111,9 +113,9 @@ Stripe и Paddle — это покупки, совершённые вне при
 Убедитесь, что ваше приложение включает <InlineTooltip tooltip="Firebase SDK">[iOS](https://firebase.google.com/docs/ios/setup), [Android](https://firebase.google.com/docs/android/setup), [Flutter](https://firebase.google.com/docs/flutter/setup), [Unity](https://firebase.google.com/docs/unity/setup), [React Native](https://rnfirebase.io/) и [Capacitor](https://github.com/capawesome-team/capacitor-firebase)</InlineTooltip>.
 :::
 
-Adapty необходимо передавать **Firebase App Instance ID** с каждым событием — иначе ничего не попадёт в Firebase (`MISSING_INTEGRATION_ID`).
+Adapty нужно передавать **Firebase App Instance ID** с каждым событием — иначе ничего не попадёт в Firebase (`MISSING_INTEGRATION_ID`).
 
-После вызовов `FirebaseApp.configure()` и `Adapty.activate()` запросите у Firebase SDK App Instance ID и передайте его в Adapty через `setIntegrationIdentifier`. Выполняйте это один раз при каждом запуске приложения, до начала любого флоу покупки.
+При каждом запуске приложения инициализируйте Firebase и активируйте Adapty. До того как пользователь совершит покупку, запросите App Instance ID у Firebase и передайте его в Adapty с помощью `setIntegrationIdentifier()`.
 
 <SdkIntegrationNote />
 
@@ -256,20 +258,26 @@ try {
 
 Чтобы убедиться, что Adapty получил Firebase App Instance ID из вашего приложения:
 
-1. На тестовом устройстве откройте своё приложение.
+1. На тестовом устройстве откройте приложение.
 2. Найдите ID тестового пользователя:
-   - Если ваше приложение задаёт [customer user ID](identifying-users), войдите с тестового аккаунта и скопируйте customer user ID этого аккаунта.
+   - Если ваше приложение задаёт [customer user ID](identifying-users), войдите с тестовым аккаунтом и скопируйте customer user ID этого аккаунта.
    - Если ваше приложение не задаёт customer user ID, вызовите `getProfile` в коде приложения и скопируйте profile ID из результата.
-3. В дашборде Adapty откройте **Profiles & Segments** > **Profiles**. [Найдите](profiles-crm#finding-users) скопированный ID и нажмите на профиль.
-4. В разделе **Attributes** найдите **Firebase**. Сравните **App instance ID** со значением, которое ваше приложение передало в `setIntegrationIdentifier`. Если раздел **Firebase** не отображается, Adapty не получил ID. В этом случае проверьте [вызов в коде приложения](#configure-your-app-code).
+3. В дашборде Adapty откройте **Profiles & Segments** > **Profiles**. [Найдите](profiles-crm#finding-users) скопированный ID и кликните по профилю.
+4. В разделе **Attributes** > **Firebase** сравните **App instance ID** со значением, которое приложение передало в `setIntegrationIdentifier`.
 
-Самый быстрый способ убедиться, что события поступают — использовать Firebase DebugView:
+Если **Firebase** отсутствует, у профиля нет сохранённого ID. Начиная с Adapty SDK 4.9.0, SDK отправляет ID в Adapty в фоновом режиме и автоматически повторяет попытки при ошибках сети. Чтобы дать SDK время на повтор, держите приложение открытым при активном подключении к интернету. Затем обновите страницу профиля в дашборде Adapty.
 
-1. На тестовом устройстве запустите приложение с [включённым режимом отладки Firebase](https://firebase.google.com/docs/analytics/debugview#enable_debug_mode).
-2. Выполните покупку в песочнице или любое другое событие, которое вы включили в дашборде Adapty.
-3. Откройте Firebase Console > **Analytics** > **DebugView**. События появятся в течение нескольких секунд вместе со всеми параметрами.
+Если ID по-прежнему отсутствует или отличается от того, что на вашем тестовом устройстве, убедитесь, что вы открыли профиль нужного тестового пользователя. Проверьте, [передаёт ли ваше приложение Firebase App Instance ID](#configure-your-app-code) для этого профиля.
 
-Стандартные отчёты — Realtime, Reports, аудитории — наполняются в течение нескольких минут или до 24 часов в зависимости от типа отчёта. DebugView — единственное место, где можно убедиться в этом в реальном времени.
+Чтобы убедиться, что события доставляются, сначала проверьте, что сборка на вашем устройстве подключена к вашему [тестовому приложению Adapty и тестовому проекту Firebase](#configure-firebase).
+
+1. Откройте [настройки интеграции Firebase](#configure-adapty). На карточке **Events** выберите платформу тестового устройства. Найдите включённое событие и запишите его название в колонке **Sent as**.
+2. Вызовите это событие на тестовом устройстве. Например, если включено событие **Trial started**, запустите бесплатный пробный период в песочнице.
+3. Подождите не менее пяти минут. Adapty откладывает доставку в Firebase, чтобы приложение успело передать Firebase App Instance ID в Adapty.
+4. Откройте [**Event feed**](event-feed) в дашборде Adapty и найдите тестовое событие. Firebase должен отображаться в [колонке **Delivered**](event-statuses).
+5. Откройте [**Reports** > **Realtime**](https://developers.google.com/analytics/devguides/collection/protocol/ga4/verify-implementation?client_type=firebase) в тестовом свойстве Google Analytics. На карточке **Event count by Event name** должно отображаться название, которое вы записали на шаге 1.
+
+**Realtime** отчёт подтверждает, что Google Analytics получил событие. В стандартных отчётах события от Adapty могут появляться с задержкой.
 
 ## Используйте данные о подписках в отчётах и аудиториях \{#use-subscription-data-in-reports-and-audiences\}
 
@@ -320,17 +328,17 @@ Adapty обрезает текстовые значения до 100 симво�
 
 ### События не появляются в Firebase \{#events-dont-appear-in-firebase\}
 
-- Убедитесь, что Firebase App Instance ID задан **до** первой покупки. События без Firebase ID не попадают в Firebase и вызывают ошибку. Чтобы проверить, есть ли у Adapty этот ID, откройте профиль пользователя, как описано в разделе [Проверка интеграции](#verify-the-integration). Профиль не показывает, когда именно Adapty получил ID.
-- Убедитесь, что свойство Google Analytics, привязанное в Firebase Console, соответствует потоку данных.
+- Проверьте Firebase App Instance ID в [профиле пользователя](#verify-the-integration). Если при попытке Adapty переслать событие в профиле не было ID, Adapty пропустил это событие. В профиле не отображается, когда Adapty получил ID.
+- Убедитесь, что свойство Google Analytics, привязанное в Firebase Console, совпадает со стримом данных.
 - Убедитесь, что набор учётных данных (ID + секрет) в Adapty соответствует платформе.
 
 ### `access_level_updated` отображается как пропущенное в ленте событий \{#access-level-updated-shows-as-skipped-in-the-event-feed\}
 
 <AccessLevelUpdatedEventFeed />
 
-### События из песочницы загрязняют продакшен-данные \{#sandbox-events-pollute-production-data\}
+### События из песочницы загрязняют производственные данные \{#sandbox-events-pollute-production-data\}
 
-Adapty пересылает транзакции из песочницы и продакшена в один и тот же проект Firebase. См. раздел [Настройка Firebase](#configure-firebase) — использование отдельного проекта Firebase для сборок разработки полностью решает эту проблему.
+На каждой платформе Adapty пересылает транзакции из песочницы и production-транзакции в один Firebase-проект. Если сборка подключена к вашему production-приложению Adapty, события из песочницы от этой сборки попадут в ваш production Firebase-проект. Для dev-сборок [подключите отдельное тестовое приложение Adapty к тестовому Firebase-проекту](#configure-firebase).
 
 ### Firebase недосчитывает доходы в приложениях на StoreKit 2 \{#firebase-undercounts-revenue-for-storekit-2-apps\}
 
@@ -342,11 +350,11 @@ Firebase автоматически логирует событие `in_app_purc
 
 ### Расхождение данных между Adapty Analytics и Firebase \{#adapty-analytics-and-firebase-numbers-diverge\}
 
-- **StoreKit 2**: Наиболее частая причина. См. [Firebase занижает выручку для приложений на StoreKit 2](#firebase-undercounts-revenue-for-storekit-2-apps).
-- **Охват SDK**: Firebase считает только события от пользователей, чьё приложение отправляет Firebase App Instance ID. Старые версии приложения этого не делают. Adapty продолжает учитывать таких пользователей, Firebase — нет.
-- **События песочницы**: Adapty также пересылает транзакции из песочницы в Firebase. Для разработческих сборок используйте отдельный проект Firebase, чтобы не смешивать данные.
-- **Импорт истории при первом запуске**: Когда существующий подписчик впервые запускает сборку с Adapty SDK, Adapty пересылает всю его историю стора в Firebase, отправляя каждое прошлое продление как GA4-событие `purchase` с выручкой. В результате Firebase может показать значительно больше выручки, чем Adapty, за затронутый период. См. [Ограничения](#limitations).
-- **Семплирование**: Google Analytics Explorations семплирует большие наборы данных. Для несемплированных данных используйте представление Realtime или стандартные отчёты.
+- **StoreKit 2**: Это самая распространённая причина. См. [Firebase занижает выручку для приложений с StoreKit 2](#firebase-undercounts-revenue-for-storekit-2-apps).
+- **Охват SDK**: Firebase учитывает только события от пользователей, чьё приложение отправляет Firebase App Instance ID. В старых версиях приложения такой вызов отсутствует. Adapty продолжает считать таких пользователей, Firebase — нет.
+- **События из песочницы**: Adapty пересылает транзакции из песочницы в Firebase. Для сборок разработки [подключите отдельное тестовое приложение Adapty к тестовому проекту Firebase](#configure-firebase).
+- **Импорт истории при первом запуске**: Когда существующий подписчик впервые запускает сборку с Adapty SDK, Adapty пересылает в Firebase всю историю покупок из стора, отправляя каждое прошлое продление как событие GA4 `purchase` с выручкой. Firebase может показывать значительно больше выручки, чем Adapty, за соответствующий период. См. [Ограничения](#limitations).
+- **Сэмплирование**: Google Analytics Explorations применяют сэмплирование к большим наборам данных. Для несэмплированных данных используйте представление Realtime или стандартные отчёты.
 
 ### Пользовательские названия событий отклоняются Google Analytics \{#custom-event-names-are-rejected-by-google-analytics\}
 
