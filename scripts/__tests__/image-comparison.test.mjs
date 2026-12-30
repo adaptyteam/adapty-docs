@@ -28,6 +28,6 @@ test('side-by-side images keep their Markdown captions in reading order', () => 
 
 test('standalone screenshots disappear and MDX examples stay intact', () => {
     const example = '~~~mdx\n<CaptionedImages>\n<ZoomImage id="a.webp" />\n</CaptionedImages>\n~~~';
-    const image = '<ZoomImage id="a.webp" width="340px" />';
+    const image = '<ZoomImage id="a.webp" width="340px" alt="Settings > Project" />';
     assert.equal(stripImageMarkup(image + '\n' + example + '\n' + image), '\n' + example + '\n');
 });
