@@ -1,0 +1,36 @@
+name: Install dependencies
+description: Node 20 and node_modules, restored from a cache while package-lock.json does not change
+
+# npm ci takes about 50 seconds, and one push to main runs it in up to 25 jobs. All of them need the
+# same node_modules, so the first job that misses the cache installs and saves it for the others.
+#
+# - The key is exact (no restore-keys): a new lockfile, Node version, OS or CPU always means a clean npm ci.
+# - The save is a step of its own, right after npm ci and before any build, so the cache never holds what a
+#   build writes into node_modules (.astro, .vite).
+# - Puppeteer's Chrome is not downloaded. A job that opens a browser needs its own install.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      id: node
+      with:
+        node-version: 20
+
+    - uses: actions/cache/restore@v4
+      id: modules
+      with:
+        path: node_modules
+        key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
+
+    - if: steps.modules.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        PUPPETEER_SKIP_DOWNLOAD: '1'
+      run: npm ci
+
+    - if: steps.modules.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: node_modules
+        key: ${{ steps.modules.outputs.cache-primary-key }}
