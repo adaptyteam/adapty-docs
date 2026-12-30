@@ -21,7 +21,12 @@ up a non-store purchase channel.
 Since 2026-12-30 the zone also owns `funnelfox-billing`: App2Web through the checkout page that Adapty hosts at
 `https://<app ID>.paywall.adapty.io/`, sold through FunnelFox Billing. It covers the App settings connection
 (email code, live organization, its sandbox twin), the product links (**Connect existing product**, **Create in
-FunnelFox Billing**), the checkout link as the web paywall URL, sandbox tests, and Apple Pay. The dashboard's
+FunnelFox Billing**), the button in a flow or custom paywall, the switch from a FunnelFox web paywall, sandbox tests,
+the **Checkout** card (link back to the app, template on Primer), the cancellation page at `/manage`, and a pointer
+to the wallets article. `app2web-apple-pay-google-pay` (added 2026-12-30) owns the Apple Pay and Google Pay setup for
+both the Adapty checkout and FunnelFox web paywalls; the two checkout guides only link to it. Its title calls the page
+the **Adapty checkout** (decided 2026-12-30); the dashboard label is
+**Checkout link** on the **FunnelFox Billing** tab. The dashboard's
 **Read docs** links of App settings > FunnelFox Billing and of the product's Product ID / Price ID hints point to
 the slug `funnelfox-billing` (dashboard code, 2026-12-30): keep the slug.
 
@@ -55,15 +60,23 @@ Anchors the dashboard links to. Keep them when you rename a heading: `stripe#pro
   checkout shows, and the Apple Pay files. The link parameters on the app side come from the public SDKs:
   AdaptySDK-iOS `Sources/WebPaywall/Adapty+WebPaywall.swift` and AdaptySDK-Android
   `adapty/src/main/java/com/adapty/internal/utils/WebPaywallUrlCreator.kt`.
-- Who onboards a client (payment provider setup, business verification) is a product statement, not code: the
-  FunnelFox team does it with the client (confirmed by product, 2026-12-30). The dashboard's own strings describe
-  it as self-service; the article follows the product statement.
+- Onboarding to FunnelFox Billing is a product statement, not code. Decision of 2026-12-30 (later the same day):
+  don't send readers to the FunnelFox team and don't dwell on live organizations without a sandbox twin. A new
+  account gets an invitation email from FunnelFox Billing, and the reader sets up the payment provider there.
+- Wallet setup (`app2web-apple-pay-google-pay`), read 2026-12-30: which wallets the checkout mounts per provider
+  comes from the checkout code (Stripe's card form with wallets, Primer's SDK checkout, Adyen's Apple Pay and Google
+  Pay when the account offers them). The provider steps come from public guides: FunnelFox
+  (`funnelfox.com/docs/integrations/payments`, `funnelfox.com/docs/billing/integration-billing-funnelfox`), Stripe,
+  Adyen, Primer. The FunnelFox web paywall Google Pay lines (Stripe and Solidgate need no setup, Paddle turns it on in
+  the checkout element) are FunnelFox's docs for full FunnelFox, not checked in the web paywall editor.
 
 ## What we document, what we don't
 
-- `funnelfox-billing` leaves out on purpose (product decision, 2026-12-30): checkout templates, a return-to-app
-  button on the checkout, a subscription management or cancellation page, Developer CLI and MCP support for the
-  FunnelFox Billing product links, and account roles (canon). Don't add them until product says they ship.
+- `funnelfox-billing` leaves out on purpose (product decision, 2026-12-30): Developer CLI and MCP support for the
+  FunnelFox Billing product links, and account roles (canon). The templates, the return-to-app button and the
+  cancellation page were on this list until product asked to document them, later on 2026-12-30.
+- `funnelfox-billing` doesn't list the payment processors that FunnelFox Billing supports (product decision,
+  2026-12-30).
 
 ## Articles
 <!-- mill:auto:roster -->
@@ -71,7 +84,7 @@ Anchors the dashboard links to. Keep them when you rename a heading: `stripe#pro
 |---|---|---|---|---|
 | custom-store | — | dev | 1 | tutorial |
 | funnelfox | — | dev | 13 | tutorial |
-| funnelfox-billing | how-to | dev | 11 | tutorial |
+| funnelfox-billing | how-to | dev | 13 | tutorial |
 | paddle | — | dev | 13 | tutorial |
 | payment-integrations | entry | dev | 4 | tutorial |
 | stripe | — | dev | 25 | tutorial |
@@ -81,18 +94,27 @@ Anchors the dashboard links to. Keep them when you rename a heading: `stripe#pro
 ## Ripple rules
 
 - **A change to the FunnelFox Billing checkout or connection (added 2026-12-30)** reaches beyond
-  `funnelfox-billing`: `payment-integrations` (App2Web bullet list), `web-paywall` (intro pointer and the
-  one-product-per-custom-paywall line), `funnelfox` (intro pointer, step 2 menu path), `create-product` (push step
+  `funnelfox-billing`: `payment-integrations` (App2Web bullet list), `web-paywall` (the *Choose a checkout* table and
+  the shared sections), `web-paywall-configuration` (one-product pointers), `report-app2web-purchases` (button
+  pointer), the seven SDK `*-web-paywall` articles (the paywall-only call refused by the checkout; the iOS return
+  line), `funnelfox` (intro pointer, step 2 menu path), `create-product` (push step
   10, the FunnelFox Billing fields and the warning, step 7), `store-sync` (*Stripe, Paddle, FunnelFox Billing, and
   custom stores*), `how-profiles-work` (transactions without profiles), `how-adapty-analytics-works` (fee and tax
   sources), `test-devices` (sandbox checkout purchases), and `event-flows` (partial refunds and access).
+- **A change to Apple Pay or Google Pay on a web checkout (added 2026-12-30)** lands in
+  `app2web-apple-pay-google-pay`. Its pointers sit in `funnelfox-billing` (intro, *Offer Apple Pay and Google Pay*,
+  *Change or disconnect the organizations*), `web-paywall-configuration` (Before you start, step 2), `web-paywall`
+  (the sentence after the *Choose a checkout* table), and `payment-integrations` (App2Web bullet).
 
 ## Boundaries
 
-- **`paywalls-legacy` (`web-paywall`, `web-paywall-configuration`)** — App2Web with a web paywall that the client
-  builds in the FunnelFox editor and a provider connected there is `web-paywall`; App2Web through the checkout that
-  Adapty hosts, sold through FunnelFox Billing, is `funnelfox-billing`. Both share the button, unlock and region
-  steps, which live in `web-paywall` (steps 2–4); `funnelfox-billing` links them and states only what differs.
+- **`paywalls-legacy` (`web-paywall`, `web-paywall-configuration`)** — since the restructure of 2026-12-30,
+  `web-paywall` is the App2Web overview: the comparison of the Adapty checkout, FunnelFox web paywalls and an own
+  checkout, the store rules, and the mechanics all three share (*Open the checkout from your app*, Apple's notice in
+  a flow, *Unlock access after the payment*, *Target users in the allowed regions*). Setup is split by checkout, not
+  by flow vs custom paywall: `funnelfox-billing` (Adapty checkout) and `web-paywall-configuration` (FunnelFox web
+  paywalls, with the cancellation funnel and its test) each carry their own button steps and link the shared
+  sections. `report-app2web-purchases` borrows the Adapty checkout's button steps.
 - **`apple-platform` / `google-platform`** — distinguished by which channel actually sells the product:
   store billing (App Store/Play) is those zones; a payment provider on a website is here.
 - **`products-and-offers`** — is the ticket about connecting/configuring the payment provider account
@@ -138,9 +160,9 @@ entitlement) live in `aliases.md` and are not repeated.
 | "can we sell outside the App Store", "avoid the 30% commission" | Genuinely ambiguous. Connecting the processor is `stripe` / `paddle` (both flag that Apple's external-payment allowance is US-only, so don't promote web subscriptions in-app elsewhere). Sending an in-app user *out* to a web checkout is the web paywall: `sdk-flows-display`. Building an email-driven checkout on top of the same processor is `adapty-mail`. |
 | "checkout says This payment link is incomplete", "web checkout opens empty", "checkout link doesn't work in the browser" | `funnelfox-billing` (*Troubleshooting*). The checkout reads three IDs that the Adapty SDK appends (profile, variation, Adapty product) and an optional environment parameter that must be exactly `environment=sandbox` or `environment=production`. A link opened by hand, through an **Open URL** action, or with the paywall-only SDK call has no product (checkout code; iOS and Android SDK, 2026-12-30). |
 | "web purchase button does nothing" with the FunnelFox Billing checkout | `funnelfox-billing`, step 2. The SDK opens the checkout only for a product that StoreKit or Play Billing returned, so the Adapty product also needs its App Store and Google Play products; a FunnelFox Billing-only product never reaches the app (backend code and both SDKs, 2026-12-30). |
-| "Test purchases are for test devices", "sandbox purchase on the checkout", "test the FunnelFox Billing checkout" | `funnelfox-billing`, step 4, and `test-devices`. A test purchase needs both `?environment=sandbox` in the checkout link and a profile that is a test device of the app; without the parameter the purchase is production (backend and checkout code, 2026-12-30). |
+| "Test purchases are for test devices", "sandbox purchase on the checkout", "test the FunnelFox Billing checkout" | `funnelfox-billing`, step 6, and `test-devices`. A test purchase needs both `environment=sandbox` in the address of the checkout page and a profile that is a test device of the app; without the parameter the purchase is production (backend and checkout code, 2026-12-30). The tester adds `&environment=sandbox` in the browser; the link in the flow or paywall stays production, so nothing is removed before release (decided by product, 2026-12-30). |
 | "Apple Pay button doesn't show on the checkout", "Apple Pay domain verification for FunnelFox Billing" | `funnelfox-billing` (*Offer Apple Pay*). Adapty's checkout host serves the provider's domain association file (Primer: its production file; Stripe and Adyen: one file each), so the client only registers `<app ID>.paywall.adapty.io` with the provider, in production, after a provider is selected. Apple Pay can't work in sandbox (checkout worker code, 2026-12-30). |
-| "Google Pay on the FunnelFox Billing checkout" | `funnelfox-billing` (*Limitations*): production checkouts don't offer it (confirmed by product, 2026-12-30). The sandbox checkout can show it, and PayPal, from the provider's test setup (seen 2026-12-30). |
+| "Google Pay on the FunnelFox Billing checkout" | Not stated in `funnelfox-billing` since 2026-12-30. **Open, conflict:** product said production checkouts don't offer it (2026-12-30), but the checkout code mounts Google Pay with Stripe (`showWallets: true` → `googlePay: 'auto'`) and with Adyen when the session lists it (checkout code, 2026-12-30, multi-role review). The sandbox checkout can show it, and PayPal, from the provider's test setup (seen 2026-12-30). |
 | "You already have this subscription" on the checkout | `funnelfox-billing` (*Troubleshooting*). FunnelFox Billing refuses a second active purchase of the same feature by one profile, at any price; testers hit it on a repeat purchase (FunnelFox Billing backend, read 2026-12-30). |
 
 ## Gaps and misses
@@ -180,10 +202,10 @@ entitlement) live in `aliases.md` and are not repeated.
   - **Device-tested 2026-11-30** (Android 15 emulator, iOS 26.0 simulator, Stripe test mode). Each POST to the guide's `/subscriptions` endpoint carried the flow's `variationId`. Access became active on the first `getProfile` poll, 0.2–0.8 s after PaymentSheet returned. The iOS return URL wasn't exercised, because test cards never redirect.
 
 - **2026-12-30, from writing `funnelfox-billing` (dashboard, backend, checkout and SDK code):**
-  - **Open: how a client reaches the FunnelFox team** for onboarding. The article says "the FunnelFox team does
-    this with you" without a channel; checked the docs, the dashboard strings and the product statement.
-  - **Open: what to do when a live organization has no `sndbx_` twin.** Connect then leaves test mode
-    **Not connected**, and a twin created later is only picked up by connecting again (backend code).
+  - **Closed by decision: how a client reaches the FunnelFox team, and live organizations without a `sndbx_`
+    twin.** The article sends readers to FunnelFox Billing's invitation email instead, and leaves the missing twin
+    out (product decision, 2026-12-30). Fact kept for support: Connect then leaves test mode **Not connected**, and
+    a twin created later is only picked up by connecting again (backend code).
   - **Open: PayPal on production checkouts.** The checkout mounts whatever wallets the provider account offers;
     the sandbox showed PayPal and Google Pay. The article names only cards and Apple Pay.
   - **Open, product bug: the checkout's Adyen form ran in test mode** (checkout code, 2026-12-30), so an app whose
@@ -195,6 +217,60 @@ entitlement) live in `aliases.md` and are not repeated.
   - **Open: FunnelFox funnel IDs in an app connected to FunnelFox Billing.** Saving a FunnelFox Billing link in a
     connected app verifies the pair in the live organization by ident, while FunnelFox funnels send their own
     product and price IDs (see the record-IDs entry above). Kept out of the article by product decision.
+  - **Price ID changes drop renewals.** A renewal carries the price point of its subscription, and the backend
+    drops a transaction whose price no Adapty product has, so changing a product's Price ID or
+    removing FunnelFox Billing from it ends the access of existing subscribers while FunnelFox Billing keeps
+    charging (backend code, multi-role review 2026-12-30). In the article since then.
+  - **Documented: how checkout subscribers cancel.** The checkout serves `/manage?adapty_profile_id=…`, which lists
+    the profile's subscriptions (no one-time purchases), cancels one and turns its renewal back on; the profile ID
+    alone gives access; `environment=sandbox` is for test devices only; the page asks only the organizations that
+    are connected now, and finds subscriptions by the profile ID that bought them, not by customer user ID (checkout
+    and backend code, 2026-12-30). The merchant fallback stays in Limitations: turn off renewal in FunnelFox Billing
+    by the customer ID, which is the Adapty profile ID.
+  - **Dashboard text: the Checkout link hint said to add `?environment=sandbox` to the link** (dashboard strings,
+    all locales), which contradicts the decided method. A dashboard change replaces it with the address-bar method
+    (2026-12-30, not released yet); retake `funnelfox-billing-connection-connected.webp` from the released page if
+    the wording changes in review. The article also guards against it at the copy step.
+  - **Corrected: Apple's rules for the EU, Japan and Brazil** (Apple pages read 2026-12-30). What the brief said
+    first was wrong: the StoreKit class page still lists the old EU link entitlement with the
+    `SKExternalPurchaseCustomLinkRegions` key, but Apple's EU payment options page says those terms were phased out
+    on 2026-10-01; the EU now uses the allowed-regions entitlement, no plist key, iOS 26.2 or later. Japan starts at
+    iOS 26.2, Brazil at iOS 26.5. On iOS 27.2+ every region calls `showNotice(for:)` with `.outOfApp(destinationURL:)`,
+    which throws outside the EU without the URL; `showNotice(type:)` is deprecated there. Before 27.2 the EU calls
+    `showNotice(type: .browser)` and Japan and Brazil show the app's own disclosure. All three regions require
+    reporting transactions to Apple. `web-paywall` now says so (App Store bullets, per-region segments with **OS** ≥,
+    the custom paywall bullet, steps 4–5 of the flow notice). Open: whether `destinationURL` must equal the URL that
+    opens; a flow only knows the **Web Paywall URL**.
+  - **Wallets, settled in review (2026-12-30):** Stripe needs the checkout domain registered for Google Pay too;
+    Stripe shows Apple Pay and Google Pay as tabs of its card form, not as separate buttons; Adyen shows wallets
+    without a card in the wallet; "Apple Pay in production only" is proven by code for Primer only. On FunnelFox web
+    paywalls, wallets show only when the checkout element turns them on or a **Wallet button** element is added
+    (FunnelFox docs); **Show outside Safari** is a checkout element toggle. Open: FastSpring Google Pay in the editor;
+    the Primer Dashboard labels in the Apple Pay steps.
+  - **Naming (2026-12-30):** the `/manage` page is **the subscriptions page** ("cancellation page" is Adapty Mail's
+    unsubscribe page); the setting is **a link back to your app**; the domain is **the checkout domain**. FunnelFox
+    Billing shows the profile ID as **External ID** and cancels with **Cancel (disable autorenew)**. A new account
+    gets one invitation per organization.
+  - **Dashboard anchors (2026-12-30):** the new dashboard links `funnelfox-billing#connect-funnelfox-billing`,
+    `#add-funnelfox-billing-to-your-products`, `#unlock-access-after-the-payment`, `#let-subscribers-cancel`,
+    `#test-a-purchase-in-sandbox` and `#choose-the-look-of-the-checkout`; the headings carry these custom IDs, so
+    renumbering the steps doesn't break them. Keep them. The dashboard also shows the **Manage subscription link**
+    (`…/manage?adapty_profile_id=`) next to the **Checkout link**; step 6 tells readers to copy it.
+  - **Return to the app** (checkout code, 2026-12-30): with **Link back to your app** set in the **Checkout** card,
+    the screens after a payment (succeeded, processing, unknown) and **You already have this subscription** show
+    **Back to the app**, a plain link to the saved address; an address the page can't use hides the button. The
+    production checkout settings answer is cached up to 60 seconds. The template applies to Primer only;
+    `classic` keeps the SDK's own colors and shows no amount on its button.
+  - **Connect failures** (backend code, 2026-12-30): **FunnelFox Billing couldn't add Adapty's webhooks** covers
+    Billing being unavailable, a new organization that Billing doesn't know yet, and an organization with no free
+    spare webhook slot (six of seven). Rate limiting has its own **busy** message. The dashboard text now says to
+    try again in 10 minutes and, if it fails again, to free a slot.
+  - **Open: Google Pay on the checkout.** The checkout mounts Google Pay with Stripe (wallets in the card form) and
+    with Adyen when the session offers it; on Primer, the SDK checkout shows what the Primer account has. This
+    replaces the earlier product statement that the checkout has no Google Pay. Not tested on a production checkout.
+  - **Open: the Primer Apple Pay file.** The worker serves a bundled Primer file, while the backend accepts an
+    uploaded file only for Primer apps (checkout and backend code, 2026-12-30). The wallets article says Adapty
+    serves the provider's file, which holds for both.
   - **Refunds through the direct connection:** only a refund of the whole order is recorded; FunnelFox Billing
     turns off renewal on any refund that isn't a soft refund, and Adapty records a full soft refund as a refund
     (backend code; FunnelFox Billing backend and dashboard, read 2026-12-30).
