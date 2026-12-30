@@ -121,7 +121,13 @@ function stripContent(content, reusableComponents, locale = 'en') {
     // 1. Remove imports
     processed = stripMdxImports(processed);
 
-    // 2. Remove Zoom and ZoomImage tags
+    // 2. Inline Reusable Components first, so that the steps below clean their content too
+    for (const [name, componentContent] of Object.entries(reusableComponents)) {
+        const regex = new RegExp(`<${name}\\s*\\/>`, 'g');
+        processed = processed.replace(regex, componentContent);
+    }
+
+    // 3. Remove Zoom and ZoomImage tags
     processed = stripImageMarkup(processed);
 
     // Drop YouTube embeds — a bare iframe URL teaches a plain-text reader
@@ -166,12 +172,6 @@ function stripContent(content, reusableComponents, locale = 'en') {
         /<SkillPromo\b[^>]*\/>/g,
         'For a fully automated integration, use the [adapty-integration skill](https://github.com/adaptyteam/adapty-skills): it runs the whole integration from your AI coding tool in one command.'
     );
-
-    // 3. Inline Reusable Components
-    for (const [name, componentContent] of Object.entries(reusableComponents)) {
-        const regex = new RegExp(`<${name}\\s*\\/>`, 'g');
-        processed = processed.replace(regex, componentContent);
-    }
 
     // 4. HTML comments are already gone — stripComments() handled them in step 0.
 
