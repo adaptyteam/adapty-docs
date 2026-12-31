@@ -1,10 +1,12 @@
 ---
 title: "Store connection commands"
-description: "Adapty CLI commands that connect an app to the App Store and Google Play: read the connection status, write the store keys from files, get the App Store notification URL and the Google Play topic, verify the stored keys, and send a test notification."
+description: "Adapty CLI commands that connect an app to the App Store and Google Play: read the connection status, write the store keys from files, get the App Store notification URL and the Google Play topic, verify the stored keys, and send a test notification. They also list the products of a store to link, and save the settings of the Adapty checkout."
 metadataTitle: "Store Connection CLI Commands | Adapty Docs"
 ---
 
 Connect one app to the App Store and Google Play from the terminal. The `stores` commands show what is set, write the store keys from their files, give the App Store notification URL and the Google Play topic to enter in the store consoles, verify the stored keys with Apple or Google, and send a test notification. They cover the store settings on the **App Store** and **Google Play** tabs of **App settings** in the dashboard. You connect the stores with the CLI or in the dashboard: the Adapty MCP server takes no store key. The dashboard steps are in [Configure App Store integration](app-store-connection-configuration) and [Configure Google Play Store integration](google-play-store-connection-configuration).
+
+Two more commands help you link store products and set up the Adapty checkout. [`adapty stores catalog`](#adapty-stores-catalog) lists the products of the App Store, Google Play, or FunnelFox Billing that you can link to an Adapty product. [`adapty stores funnelfox-billing set`](#adapty-stores-funnelfox-billing-set) saves the link back to your app and the template of the [Adapty checkout](funnelfox-billing). You connect FunnelFox Billing in the dashboard only, as [Connect FunnelFox Billing](funnelfox-billing#connect-funnelfox-billing) describes.
 
 If you haven't set up the CLI, follow steps 1 and 2 of the [quickstart guide](developer-cli-quickstart). To see your version, run `adapty --version`.
 
@@ -51,13 +53,21 @@ adapty stores status --app <app-id>
 |---|---|---|
 | `--app` | Yes | App ID (UUID) |
 
-For each store, the output shows the bundle ID, the IDs of each key and whether the key is set, and the notification state, as the dashboard shows them. For the shared secret and the Google key, the output also shows a valid mark. The output gives no next step and no order: the order is in [Connect a new app](#connect-a-new-app).
+For the App Store and Google Play, the output shows the bundle ID, the IDs of each key and whether the key is set, and the notification state, as the dashboard shows them. For the shared secret and the Google key, the output also shows a valid mark. The output gives no next step and no order: the order is in [Connect a new app](#connect-a-new-app).
 
 `notifications.url` of each store is the notification URL of the app: `app_store.notifications.url` is the App Store server notification URL, and `play_store.notifications.url` is the Google Play push URL. In App Store Connect, set the App Store URL as the **Production Server URL** and the **Sandbox Server URL** of App Store Server Notifications, with **Version 2** notifications.
 
 A received test notification shows as the last test notification of the App Store, or the last notification of Google Play. The test message of `adapty stores play-store test-notification` counts too. To prove that Play Console sends its notifications to the topic, use the test button of **Real-time developer notifications** in Play Console.
 
 `play_store.notifications.topic` is the topic of the Adapty push subscription of the app. Paste this topic into Play Console. `play_store.notifications.topic_created` tells whether Adapty created the topic and the push subscription. When it is `false`, run [`adapty stores play-store create-topic`](#adapty-stores-play-store-create-topic). When Google gave a link to the missing access, `play_store.notifications.access_url` holds this Google Cloud link.
+
+`funnelfox_billing` is the FunnelFox Billing connection of the app:
+
+- `connected`: Whether the app is connected to FunnelFox Billing. When it's `false`, connect the app in the dashboard, as [Connect FunnelFox Billing](funnelfox-billing#connect-funnelfox-billing) describes.
+- `production_org_id` and `sandbox_org_id`: The IDs of the connected live and sandbox organizations. `sandbox_org_id` is `null` when the live organization has no sandbox organization.
+- `payment_provider_type`: The payment provider of the checkout: `primer`, `stripe`, or `adyen`. For a connected app, `null` means that no payment provider is selected, and the checkout shows **Payments aren't available right now**. To select one, see **Payment provider** in [Connect FunnelFox Billing](funnelfox-billing#connect-funnelfox-billing).
+- `can_create_products`: Whether Adapty can create products in FunnelFox Billing. When it's `false`, a [push to FunnelFox Billing](developer-cli-products#adapty-products-push) fails with `funnelfox_billing_key_missing`. So does a link of a price that the sandbox organization doesn't have, because Adapty can't copy the price there.
+- `checkout_settings`: The `app_return_url` and the `template` of the checkout. See [`adapty stores funnelfox-billing set`](#adapty-stores-funnelfox-billing-set).
 
 ## adapty stores app-store set
 
@@ -257,6 +267,71 @@ For the shared secret and the promotional offers key, `app-store check` verifies
 
 A check, a test notification, and a test result exit with code 0 whatever the result. To find the result, read `result` or `status` in `--json`.
 
+## adapty stores catalog
+
+List the products of a store that you can link to an Adapty product, as the product page of the dashboard lists them. The command writes nothing.
+
+```bash
+adapty stores catalog --app <app-id> --store funnelfox-billing --period monthly
+```
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+| `--store` | Yes | `app_store`, `play_store`, or `funnelfox-billing` |
+| `--period` | Yes | The period of the Adapty product to link: `weekly`, `monthly`, `two_months`, `trimonthly`, `semiannual`, `annual`, `lifetime`, `nonsubscriptions`, `uncategorised`, or `consumable` |
+
+Use the period of the Adapty product that you link:
+
+- **App Store and Google Play**: For `lifetime`, `nonsubscriptions`, `uncategorised`, and `consumable`, the list has the in-app products of the store. For the other periods, it has the subscriptions. A Google Play subscription shows once for each base plan.
+- **FunnelFox Billing**: The list has the prices of the live organization that renew with this period. For `lifetime`, it has the prices that users pay once. For `uncategorised`, it has the prices that renew with another period, such as every two weeks. Adapty doesn't record FunnelFox Billing purchases of an `uncategorised` product, so don't sell these prices through one. For `nonsubscriptions` and `consumable`, the list is empty. Each item is one price of one FunnelFox Billing product.
+
+All items come in one page, read from the store each time that you run the command. Each item has `store_product_id` and `vendor_product_id`. `vendor_product_id` is the store product of this app that already links the item, also when that store product belongs to a deleted Adapty product. Without `--json`, the output shows **Linked here** `yes` or `no` in place of `vendor_product_id`. An App Store subscription also has `subscription_group_id`, and a Google Play subscription has `base_plan_id`. A FunnelFox Billing item also has these fields:
+
+- `price_id`, `product_title`, `price`, and `intro`: The price, the title of its product, the amount and currency, and the trial or introductory offer of the price.
+- `in_sandbox`: Whether the sandbox organization has the same price ID for the same product. When `in_sandbox` is `false` and you link the price, Adapty copies the price to the sandbox organization. When `sandbox_org_id` is `null`, `in_sandbox` is `false` for every item, and Adapty copies nothing.
+- `linked_in_other_app`: Whether a product of another app that is connected to the same organization links the price, also a deleted product. Don't link such a price: FunnelFox Billing sends each purchase to every app connected to the organization, so Adapty would record one purchase in both apps. Adapty refuses the link with `funnelfox_billing_price_linked_in_other_app`. The output doesn't name the other app.
+
+To link an item to an Adapty product, run [`adapty products store-products upsert`](developer-cli-products#adapty-products-store-products-upsert) with a file that has the IDs of the item. Without `--json`, `adapty stores catalog` prints the form of this file under the list. For an in-app product, leave out `subscription_group_id` and `base_plan_id`:
+
+```json
+{"store": "app_store", "app_store_id": "<store_product_id>", "subscription_group_id": "<subscription_group_id>"}
+```
+
+```json
+{"store": "play_store", "play_store_id": "<store_product_id>", "base_plan_id": "<base_plan_id>"}
+```
+
+```json
+{"store": "funnelfox-billing", "product_id": "<store_product_id>", "price_id": "<price_id>"}
+```
+
+To create a new FunnelFox Billing price instead, run [`adapty products push --store funnelfox-billing`](developer-cli-products#adapty-products-push).
+
+For the App Store, the command needs the App Store Connect API key and the Apple App ID. Without the Apple App ID, Adapty looks the app up by its bundle ID. For Google Play, the command needs the service account key and the package name. When a setting is missing, Adapty answers `missing_store_credentials`, and its message names the setting. For FunnelFox Billing, the app must be connected: without a connection, Adapty answers `funnelfox_billing_not_connected`. See [Errors](#errors).
+
+## adapty stores funnelfox-billing set
+
+Save the checkout settings of the [Adapty checkout](funnelfox-billing): the link back to your app and the template. These are the settings of the **Checkout** card on the **FunnelFox Billing** tab of **App settings**.
+
+Adapty saves both settings in one write, so the command needs both. To change one setting, pass the other one as `adapty stores status` shows it in `funnelfox_billing.checkout_settings`. The command doesn't read the stored settings for you.
+
+```bash
+adapty stores funnelfox-billing set --app <app-id> --template express --app-return-url myapp://checkout
+```
+
+| Flag | Required | Description |
+|---|---|---|
+| `--app` | Yes | App ID (UUID) |
+| `--template` | Yes | The [look of the payment form](funnelfox-billing#choose-the-look-of-the-checkout): `express`, `wallet-first`, `tiles`, or `classic`. It applies only when the payment provider is Primer |
+| `--app-return-url` | One of `--app-return-url` and `--no-app-return-url` | The link that the **Back to the app** button of the checkout opens: a link with your app's URL scheme, such as `myapp://checkout`, or a universal link. Up to 2048 characters |
+| `--no-app-return-url` | One of `--app-return-url` and `--no-app-return-url` | Remove the link, so the checkout shows no **Back to the app** button |
+| `--yes`, `-y` | No | Save without asking. Required with `--json`, in a pipe, or with no terminal |
+
+Adapty refuses a link without `<scheme>://`, a link with the `about`, `blob`, `data`, `file`, `ftp`, `http`, `javascript`, `vbscript`, `ws`, or `wss` scheme, and a link with control characters. Then Adapty saves nothing. The checkout shows one link on iOS and Android, so use a link that opens your app on both.
+
+The settings belong to the app: Adapty saves them also for an app that isn't connected to FunnelFox Billing. A saved change can take up to a minute to reach the checkout. The command prints the store connection status, with the saved settings.
+
 ## Keys come from files
 
 A key comes only from its file or from stdin (`-`), never from a flag value. A key on the command line stays in the shell history and in the process list.
@@ -278,7 +353,7 @@ When an AI tool runs these commands for you, keep the key files away from the ag
 
 ## Confirmation and replace
 
-`app-store set`, `play-store set`, and `play-store create-topic` show what they change and ask before the write. To skip this question, add `--yes`. A replacement of a stored key needs its own yes. With `--json`, a pipe, or a key from stdin, nobody can answer the question. In that case, the command sends nothing and exits with code 6, unless you add `--yes`.
+`app-store set`, `play-store set`, `play-store create-topic`, and `funnelfox-billing set` show what they change and ask before the write. To skip this question, add `--yes`. A replacement of a stored key needs its own yes. With `--json`, a pipe, or a key from stdin, nobody can answer the question. In that case, the command sends nothing and exits with code 6, unless you add `--yes`.
 
 A replaced key can't be restored. So a write over a key that is set needs a separate yes to the replacement. Without `--replace`, Adapty refuses a write over a stored key with `store_key_already_set` and changes nothing. The refusal names each stored key: its key ID, the `private_key_id` of a Google key, or that a shared secret is set.
 
@@ -303,10 +378,13 @@ When Adapty refuses a request, the command exits with code 4, and Adapty saves n
 | `google_publish_forbidden` | The service account can't read the push subscription or publish the test message to the topic. In Google Cloud, give the service account the **Pub/Sub Admin** role in the project of the key. Adapty resets the roles of the topic at each save, so a role on the topic itself doesn't last. |
 | `app_store_test_notification_token_invalid` | Apple refused the `--token` of `app-store test-result`. Give the `test_notification_token` from `app-store test-notification`. Adapty sends the token to Apple only five minutes after the request, so until then a wrong token gives `pending`. |
 | `google_topic_create_failed` | Google refused to create the topic or the push subscription again. The message gives the reason of Google. Fix the role or the API of the service account, then run `play-store create-topic` again. |
+| `missing_store_credentials`, `app_store_connect_unauthorized` | `stores catalog` misses a setting of the store, or Apple refused the App Store Connect API key (`app_store_connect_unauthorized`). The message of `missing_store_credentials` names the setting: the App Store Connect API key, the Apple App ID, the service account key, or the package name. Write the key or the Apple App ID with `app-store set` or `play-store set`, and the package name with [`adapty apps update`](developer-cli-apps). |
+| `funnelfox_billing_not_connected` | The app isn't connected to FunnelFox Billing. Connect it in the dashboard, as [Connect FunnelFox Billing](funnelfox-billing#connect-funnelfox-billing) describes. |
+| `funnelfox_billing_busy`, `funnelfox_billing_unavailable`, `funnelfox_billing_access_denied` | FunnelFox Billing is busy, didn't answer, or refused Adapty. Run the command again in a few minutes. If `funnelfox_billing_access_denied` repeats, contact [Adapty support](mailto:support@adapty.io). |
 
 ## Edit rights
 
-`status` needs view rights. Every other command needs edit rights in the company that owns the app. This includes `app-store check`, `play-store check`, and the test notifications, because they call Apple or Google with the stored keys. An account that can view the app but not change it gets `edit_rights_required` with exit code 3, and nothing changes. Ask a company owner or admin to grant edit rights before you retry. An app of another company returns `permission_denied`, also with exit code 3.
+`status` and `catalog` need view rights. Every other command needs edit rights in the company that owns the app. For `funnelfox-billing set`, edit rights are enough, although in the dashboard only owners and admins can change the **Checkout** card. This includes `app-store check`, `play-store check`, and the test notifications, because they call Apple or Google with the stored keys. An account that can view the app but not change it gets `edit_rights_required` with exit code 3, and nothing changes. Ask a company owner or admin to grant edit rights before you retry. An app of another company returns `permission_denied`, also with exit code 3.
 
 ## Exit codes
 

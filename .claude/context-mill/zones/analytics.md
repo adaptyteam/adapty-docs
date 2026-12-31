@@ -266,6 +266,8 @@ here unchanged and are not restated.
 
 ## Ripple rules
 
+- **FunnelFox Billing has two sources of fee and tax (2026-12-30, backend code).** Purchases from the FunnelFox integration carry the price only (default fee, no tax); purchases from the direct FunnelFox Billing connection carry the tax of each order but no fee (default fee plus that tax). `how-adapty-analytics-works#stripe-paddle-and-custom-stores` lists both, and `funnelfox-billing` (**web-payments**) links there. A change to either source changes that list.
+
 - **A change in how views are counted touches one canonical section and links, not a retelling.** The
   rules live in `how-adapty-analytics-works#how-adapty-counts-flow-and-paywall-views` (2026-12-02). The docs offer two paths only: Flow & Paywall Builder flows that the
   SDK renders, and custom paywalls on paywall placements. The backend also counts `logShowFlow` calls on flow

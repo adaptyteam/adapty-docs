@@ -65,7 +65,9 @@ adapty products create --app <app-id> --title "Monthly" --access-level-id <acces
 
 Pass a store product ID only for a product that already exists in that store. A single product can carry IDs for several stores at once. To create the App Store or Google Play product from Adapty instead, pass `--price-usd` without the IDs of that store, then [push the product](#adapty-products-push) to the store. Until you push it or pass a store ID, the product exists only in Adapty.
 
-To sell a product on the web through Stripe or Paddle, connect the payment provider to Adapty first: see [Stripe](stripe) and [Paddle](paddle). For a FunnelFox funnel that bills through FunnelFox Billing, connect FunnelFox to Adapty, and create one product for each price that the funnel sells. To find the FunnelFox product ID and price ID, see [Connect FunnelFox to Adapty](funnelfox#how-the-integration-works). For each of these stores, pass the product ID and the price ID together. The command fails if you pass only one of the pair.
+To sell a product on the web through Stripe or Paddle, connect the payment provider to Adapty first: see [Stripe](stripe) and [Paddle](paddle). For a FunnelFox funnel that bills through FunnelFox Billing, connect FunnelFox to Adapty, and create one product for each price that the funnel sells. To find the FunnelFox product ID and price ID, see [Find FunnelFox Billing IDs in FunnelFox](funnelfox#find-funnelfox-billing-ids-in-funnelfox). For each of these stores, pass the product ID and the price ID together. The command fails if you pass only one of the pair.
+
+When the app is connected to FunnelFox Billing for the [Adapty checkout](funnelfox-billing), Adapty verifies the FunnelFox Billing pair in the live organization before it creates the product, and copies the price to the sandbox organization if it's missing there. When Adapty refuses the pair, it creates no product: [`adapty products store-products upsert`](#adapty-products-store-products-upsert) lists the reasons. To pick a pair, run [`adapty stores catalog`](developer-cli-stores#adapty-stores-catalog) with `--store funnelfox-billing` and the period of the product. For the checkout, also pass the App Store and Google Play product IDs, or push the product to these stores: [a product with FunnelFox Billing alone doesn't reach your app](funnelfox-billing#add-funnelfox-billing-to-your-products).
 
 ```bash
 adapty products create --app <app-id> --title "Monthly" --access-level-id <access-level-id> --period monthly --stripe-product-id prod_xxx --stripe-price-id price_xxx
@@ -132,10 +134,14 @@ A delete of a product that is already deleted gets the same answer as an unknown
 
 ### adapty products push
 
-Create the store product of an Adapty product in App Store Connect or Google Play. This is the push in [Create product and push to store](create-product#create-product-and-push-to-store) in the dashboard.
+Create the store product of an Adapty product in App Store Connect, Google Play, or FunnelFox Billing. This is the push in [Create product and push to store](create-product#create-product-and-push-to-store) in the dashboard, and **Create in FunnelFox Billing** in [Add FunnelFox Billing to your products](funnelfox-billing#add-funnelfox-billing-to-your-products).
 
 ```bash
 adapty products push --app <app-id> <product-id> --store app_store --store-product-id premium_monthly --group-id <group-id> --screenshot review.png
+```
+
+```bash
+adapty products push --app <app-id> <product-id> --store funnelfox-billing --store-product-id premium --price-id premium_monthly
 ```
 
 | Argument | Description |
@@ -145,8 +151,9 @@ adapty products push --app <app-id> <product-id> --store app_store --store-produ
 | Flag | Required | Description |
 |---|---|---|
 | `--app` | Yes | App ID (UUID) |
-| `--store` | Yes | Store to create the product in: `app_store` or `play_store` |
-| `--store-product-id` | Yes | Product ID in the store. No other product of the app can use it in this store. For Google Play, this rule applies to the pair of the product ID and the base plan |
+| `--store` | Yes | Store to create the product in: `app_store`, `play_store`, or `funnelfox-billing` |
+| `--store-product-id` | Yes | Product ID in the store. No other product of the app can use it in this store. For Google Play, this rule applies to the pair of the product ID and the base plan, and for FunnelFox Billing, to the pair of the product ID and the price ID. For FunnelFox Billing, the ID of an existing FunnelFox Billing product or a new ID: letters, digits, `-`, and `_`, up to 256 characters |
+| `--price-id` | For FunnelFox Billing | ID of the new FunnelFox Billing price: letters, digits, `-`, and `_`, up to 256 characters |
 | `--screenshot` | For the App Store | Review screenshot file for the App Store |
 | `--group-id` | No | App Store subscriptions only: ID of the subscription group, from [`adapty product-groups list`](#adapty-product-groups-list) |
 | `--family-sharable` | No | App Store only: turn on Family Sharing. Apple doesn't allow you to turn it off later. Not available for consumables |
@@ -156,14 +163,28 @@ adapty products push --app <app-id> <product-id> --store app_store --store-produ
 Before you push a product:
 
 - Set its USD price with `--price-usd` in [`adapty products create`](#adapty-products-create) or [`adapty products update`](#adapty-products-update).
-- Connect the store to Adapty: the [App Store](initial_ios) with the [App Store Connect API key](app-store-connect-api-key), or [Google Play](initial-android).
+- Connect the store to Adapty: the [App Store](initial_ios) with the [App Store Connect API key](app-store-connect-api-key), [Google Play](initial-android), or [FunnelFox Billing](funnelfox-billing#connect-funnelfox-billing), which you connect in the dashboard only.
 - For the App Store, prepare the review screenshot: a PNG or JPEG file with no transparency, in a size that Apple lists in its [screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/). Adapty refuses another file with `review_screenshot_validation_error` and pushes nothing.
+- For FunnelFox Billing, the product needs a subscription period or `lifetime`. For the Adapty checkout, it also needs its App Store and Google Play products: [a product with FunnelFox Billing alone doesn't reach your app](funnelfox-billing#add-funnelfox-billing-to-your-products).
+- For FunnelFox Billing, don't push a product whose FunnelFox Billing price has subscribers or is on sale. The push replaces that price. Renewals at the previous price then match no Adapty product, so Adapty doesn't record them: those subscribers lose access at the end of the paid period, while FunnelFox Billing keeps charging them. To sell a new price, push it to another Adapty product.
 
 The command creates the product in your live store account. On the App Store, Family Sharing stays off unless you pass `--family-sharable`. Before the command sends the request to Adapty, it prints what the push does and asks `Apply? [y/N]`. If you answer `y` or `yes`, the command pushes the product. For any other answer, the command exits with code 1 and sends no request. With `--json`, in a pipe, or with no terminal, the command can't ask: without `--yes`, it exits with code 6 (`confirm_required`) and sends no request.
 
+A flag of another store stops the command with exit code 2 before any request, for example `--price-id` with the App Store, or `--screenshot` with FunnelFox Billing.
+
 After the push, the command prints the store status of the product. If it's the first product of the app on the App Store, submit it for review in App Store Connect yourself, as after a push from the dashboard.
 
-The command doesn't retry a failed push. After a network error or a 5xx error, run [`adapty products get`](#adapty-products-get) before you push again. If `vendor_products` has the store product ID for this store, the push went through. Push again only when the ID is missing. The command doesn't report an App Store error that occurs after Apple creates the product. To find such an error, read the `store_status` of the product in `adapty products get`.
+The command doesn't retry a failed push. After a network error or a 5xx error, run [`adapty products get`](#adapty-products-get) before you push again. If `vendor_products` has the store product ID for this store, the push went through. Push again only when the ID is missing. For FunnelFox Billing, look for the price in `adapty stores catalog` instead of `adapty products get`, as described below. The command doesn't report an App Store error that occurs after Apple creates the product. To find such an error, read the `store_status` of the product in `adapty products get`.
+
+For an existing FunnelFox Billing product, take its ID from [`adapty product-groups list --store funnelfox-billing`](#adapty-product-groups-list). The push creates the price with the USD price of the Adapty product as its amount, and without a trial. The price renews with the period of the Adapty product, or users pay it once for `lifetime`. To sell a price with a trial, create it in FunnelFox Billing and link it with `adapty products store-products upsert`. Adapty creates the price in the live organization, then in the sandbox organization, if the app has one. If the live organization lacks the FunnelFox Billing product, Adapty creates the product in both organizations, with the title of the Adapty product as its description. If only the sandbox organization lacks it, Adapty copies it there from the live organization. Then Adapty links the price to the Adapty product. If the Adapty product had a FunnelFox Billing store product, the new price replaces it.
+
+A push to FunnelFox Billing can fail after Adapty creates the price in the live organization, for example in the sandbox step. Then Adapty links nothing, and the price stays in the live organization. The error doesn't say which step failed. So after a failed push to FunnelFox Billing, run [`adapty stores catalog`](developer-cli-stores#adapty-stores-catalog) with `--store funnelfox-billing` and the period of the product, and look for the price ID:
+
+- **Listed and linked here**: The push went through.
+- **Listed, but not linked here**: Link the price with [`adapty products store-products upsert`](#adapty-products-store-products-upsert), which copies it to the sandbox organization. Don't push the price again: Adapty refuses a price ID that either organization has.
+- **Not listed**: Push again.
+
+To link a price that FunnelFox Billing already has, use `adapty stores catalog` and `adapty products store-products upsert` instead of a push.
 
 When Adapty refuses the push, the command prints Adapty's message and exits with code 4:
 
@@ -173,8 +194,15 @@ When Adapty refuses the push, the command prints Adapty's message and exits with
 | `missing_store_credentials`, `app_store_connect_unauthorized` | Connect the store to Adapty, or verify the [App Store Connect API key](app-store-connect-api-key). |
 | `review_screenshot_validation_error` | Use a PNG or JPEG file with no transparency, in a size that Apple lists in its screenshot specifications. |
 | `product_already_exists` | The store already has a product with this ID. Use another store product ID. |
-| `duplicate_vendor_product_store` | The product already has a store product in this store. You can't push it to the same store again. |
+| `duplicate_vendor_product_store` | A store product of the app already has this store product ID in this store: for Google Play, with this base plan, and for FunnelFox Billing, with this price ID. Use another store product ID, or another `--price-id` for FunnelFox Billing. |
 | `<step>_error` | The store refused a step of the push. Read the message, then run `adapty products get` before you push again. |
+| `funnelfox_billing_not_connected` | Connect the app to FunnelFox Billing in the dashboard: see [Connect FunnelFox Billing](funnelfox-billing#connect-funnelfox-billing). |
+| `funnelfox_billing_key_missing` | Adapty can't create products in FunnelFox Billing for this app: `can_create_products` is `false` in [`adapty stores status`](developer-cli-stores#adapty-stores-status). Create the product and the price in FunnelFox Billing, in both organizations, with the same product ID and price ID, then link them with `adapty products store-products upsert`. |
+| `funnelfox_billing_price_id_taken` | An organization already has a price with this ID. If a failed push created it, link it as described above. Otherwise, use another `--price-id`. |
+| `funnelfox_billing_price_linked_in_other_app` | Another app connected to the same organization links this price. Push a new price, or pick one that [`adapty stores catalog`](developer-cli-stores#adapty-stores-catalog) shows with `linked_in_other_app: false`. |
+| `funnelfox_billing_period_not_supported` | The product has another period, such as `consumable`. Push a product with a subscription period or `lifetime`. |
+| `funnelfox_billing_refused` | FunnelFox Billing refused the product or the price. The message gives its reason. Fix the cause, then look for the price in `adapty stores catalog` before you push again, as described above. |
+| `funnelfox_billing_busy`, `funnelfox_billing_unavailable`, `funnelfox_billing_access_denied` | FunnelFox Billing is busy, didn't answer, or refused Adapty. Wait a few minutes, then look for the price in `adapty stores catalog` before you push again, as described above. If `funnelfox_billing_access_denied` repeats, contact [Adapty support](mailto:support@adapty.io). |
 
 ### adapty products store-products list
 
@@ -224,7 +252,18 @@ In the file, put one store product with its `store`, in the form the dashboard u
 {"store": "funnelfox-billing", "product_id": "<FunnelFox product ID>", "price_id": "<FunnelFox price ID>"}
 ```
 
-If a FunnelFox Billing store product has no `price_id`, Adapty answers 400 with `funnelfox_billing_price_id_required`. To find the FunnelFox product ID and price ID, see [Connect FunnelFox to Adapty](funnelfox#how-the-integration-works).
+To find the IDs for the file, run [`adapty stores catalog`](developer-cli-stores#adapty-stores-catalog). It lists the App Store and Google Play products that you can link, and the FunnelFox Billing prices of an app connected to FunnelFox Billing.
+
+If a FunnelFox Billing store product has no `price_id`, Adapty answers 400 with `funnelfox_billing_price_id_required`. To find the FunnelFox product ID and price ID, see [Find FunnelFox Billing IDs in FunnelFox](funnelfox#find-funnelfox-billing-ids-in-funnelfox), or run [`adapty stores catalog --store funnelfox-billing`](developer-cli-stores#adapty-stores-catalog) for an app connected to FunnelFox Billing.
+
+When the app is connected to FunnelFox Billing, Adapty verifies a new or changed FunnelFox Billing pair in the live organization, and copies the price to the sandbox organization if it's missing there. When Adapty refuses the pair, it links nothing:
+
+- `funnelfox_billing_catalog_product_not_found`: The live organization doesn't have this price for this product. Take the pair from [`adapty stores catalog`](developer-cli-stores#adapty-stores-catalog).
+- `funnelfox_billing_price_linked_in_other_app`: Another app connected to the same organization links the price. Pick a price that `adapty stores catalog` shows with `linked_in_other_app: false`.
+- `funnelfox_billing_sandbox_price_conflict`: The sandbox organization has a price with this ID for another product. In FunnelFox Billing, change the ID of that sandbox price, or link another price.
+- `funnelfox_billing_key_missing`: The sandbox organization doesn't have the price, and Adapty can't copy it there. Create the product and the price in the sandbox organization, with the same product ID and price ID, then run the command again.
+
+Don't link a new FunnelFox Billing pair to a product whose FunnelFox Billing price has subscribers or is on sale. The new pair replaces that price. Renewals at the previous price then match no Adapty product, so Adapty doesn't record them: see [Add FunnelFox Billing to your products](funnelfox-billing#add-funnelfox-billing-to-your-products). To sell a new price, link it to another Adapty product.
 
 A store product from [`adapty products store-products list`](#adapty-products-store-products-list) is a valid file. The command sends the file to Adapty as it is and prints the saved store product.
 
@@ -262,7 +301,7 @@ The command asks before it sends the request, the same way as [`adapty products 
 
 ### adapty product-groups list
 
-List the App Store subscription groups or the Google Play subscriptions of an app. Use the ID of a subscription group in `--group-id` of [`adapty products push`](#adapty-products-push).
+List the App Store subscription groups, the Google Play subscriptions, or the FunnelFox Billing products of an app. Use the ID of a subscription group in `--group-id` of [`adapty products push`](#adapty-products-push). For FunnelFox Billing, the list has the products of the live organization, also those that have no price. To push a new price of one of these products, pass its `group_id` in `--store-product-id`. The prices of these products are in [`adapty stores catalog`](developer-cli-stores#adapty-stores-catalog).
 
 ```bash
 adapty product-groups list --app <app-id> --store app_store
@@ -271,13 +310,13 @@ adapty product-groups list --app <app-id> --store app_store
 | Flag | Required | Description |
 |---|---|---|
 | `--app` | Yes | App ID (UUID) |
-| `--store` | Yes | `app_store` or `play_store` |
+| `--store` | Yes | `app_store`, `play_store`, or `funnelfox-billing` |
 
-Accepts [pagination flags](developer-cli-reference#global-flags).
+All items come in one page, for every store: Adapty ignores the [pagination flags](developer-cli-reference#global-flags). FunnelFox Billing needs the app connected: without a connection, Adapty answers `funnelfox_billing_not_connected`.
 
 ### adapty product-groups create
 
-Create an App Store subscription group. Adapty refuses a Google Play request.
+Create an App Store subscription group. Adapty refuses a Google Play request. For FunnelFox Billing, the command stops with exit code 2 before any request: a push to FunnelFox Billing creates the product, or you create it in FunnelFox Billing.
 
 ```bash
 adapty product-groups create --app <app-id> --store app_store --name "Premium"

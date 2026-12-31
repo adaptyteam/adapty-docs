@@ -1,0 +1,260 @@
+---
+title: "App2Web: sell through the Adapty checkout"
+description: "Let your flow or custom paywall open the checkout that Adapty hosts for your app. Connect FunnelFox Billing to process the payments, add its products, and give buyers access in your app."
+metadataTitle: "App2Web with the Adapty Checkout and FunnelFox Billing | Adapty Docs"
+---
+
+The Adapty checkout is a checkout page that Adapty hosts for your app, and FunnelFox Billing processes its payments. With the Adapty checkout, your app can sell subscriptions and lifetime products on the web without a page that you build. A button in your [flow](adapty-flow-builder) or custom paywall opens the checkout. One checkout link serves every product, so the buttons of a plan picker can share one screen, and one custom paywall can sell all its products. Users pay by card through the payment provider of your FunnelFox Billing account, and with Apple Pay and Google Pay once you set them up with that provider. Adapty grants the access level on the profile that your app already uses, so users get paid access in the app without a sign-in.
+
+You set up the connection, the products, and the checkout link in the Adapty Dashboard. Card payments need every step in [Set up card payments](#set-up-card-payments). If you sell subscriptions, one of these steps adds a button that opens the [subscriptions page](#let-subscribers-cancel), a page of the checkout where subscribers cancel. Apple Pay and Google Pay need setup with your payment provider, as [App2Web: offer Apple Pay and Google Pay](app2web-apple-pay-google-pay#adapty-checkout) describes. If your payment provider is Primer, you can also [choose the look of the checkout](#choose-the-look-of-the-checkout). To switch to other organizations or stop selling, see [Change or disconnect the organizations](#change-or-disconnect-the-organizations).
+
+For the store rules and the other App2Web checkouts, see [App2Web: send users to a web checkout](web-paywall). For purchases that users make in FunnelFox funnels before they open the app, see [Connect FunnelFox to Adapty](funnelfox).
+
+## How it works
+
+1. The user taps a web purchase button in your flow or custom paywall. The Adapty SDK opens your checkout link, `https://<Adapty app ID>.paywall.adapty.io/`. To the link, the SDK adds the user's profile ID, the variation ID of the flow or paywall, and the ID of the Adapty product that the user selected.
+2. The checkout shows the name of the Adapty product and the price that FunnelFox Billing has for it. The user pays through your payment provider.
+3. FunnelFox Billing sends the purchase to Adapty. Adapty grants the access level of the Adapty product to the profile from the link.
+4. The checkout shows the result of the payment, with a **Back to the app** button if you [set a link back to your app](#unlock-access-after-the-payment). The user returns to the app. The SDK or your app fetches the updated profile, and your app unlocks the paid features.
+
+The checkout needs the three IDs that the Adapty SDK adds to the link. If someone opens the checkout link in a browser by hand, the checkout shows **This payment link is incomplete**.
+
+Renewals, cancellations, billing issues, and refunds from FunnelFox Billing update the same profile. Production purchases count in the [flow metrics](flow-metrics), [custom paywall metrics](paywall-metrics), and [A/B test results](results-and-metrics) of the flow or paywall with the button. In analytics, Adapty deducts a [default fee and the tax of each order](how-adapty-analytics-works#stripe-paddle-and-custom-stores): FunnelFox Billing reports the tax, but not its fee.
+
+:::warning
+A checkout purchase stays on the profile that made it. If the user reinstalls the app, switches devices, or signs in to an account that has its own profile, the app reads another profile. Restoring purchases doesn't bring the access level back: a restore covers only App Store and Google Play purchases. If your app has sign-in, <InlineTooltip tooltip="identify users">[iOS](identifying-users), [Android](android-identifying-users), [React Native](react-native-identifying-users), [Flutter](flutter-identifying-users), [Unity](unity-identifying-users), [Kotlin Multiplatform](kmp-identifying-users), and [Capacitor](capacitor-identifying-users)</InlineTooltip> before they open the checkout.
+:::
+
+## Before you start
+
+Make sure that you have:
+
+1. **A FunnelFox Billing account with a payment provider**: Your live and sandbox organizations need a payment provider of the same type. If you don't have an account, create one when you [connect FunnelFox Billing](#connect-funnelfox-billing), then set up a payment provider in FunnelFox Billing.
+2. **The App2Web requirements**: The Adapty SDK version, store permission outside the US App Store, and a flow or custom paywall that a placement serves. See [Before you start](web-paywall#before-you-start) in the App2Web overview. Where a store requires you to report web purchases, your backend can get the checkout's purchases from Adapty [webhooks](webhook).
+3. **Adapty products with their App Store and Google Play products**: The checkout sells Adapty products that your app loads from the stores. See [Add FunnelFox Billing to your products](#add-funnelfox-billing-to-your-products).
+4. **The Owner or Admin role in Adapty**: In the dashboard, only [owners and admins](members-settings#roles) can create FunnelFox Billing organizations, select the payment provider, change the **Checkout** card, and change or disconnect the organizations. Other roles see these settings as text.
+
+## Set up card payments
+
+### 1. Connect FunnelFox Billing \{#connect-funnelfox-billing\}
+
+Adapty receives purchases from your FunnelFox Billing organizations through webhooks, which Adapty adds to them when you connect. You select the live organization, and Adapty connects the matching sandbox organization with it.
+
+1. In the Adapty Dashboard, open [**App settings**](https://app.adapty.io/settings/general) and go to the **FunnelFox Billing** tab. In the **Connection** card, click **Connect**.
+2. Select the email of a FunnelFox Billing account: **Your email**, or a teammate's email under **Teammates with an account**. For another email, click **Use another email** and enter it. Click **Send code**. If the code goes to a teammate, ask them to forward it to you.
+3. Enter the 6-digit code from the email and click **Confirm**.
+4. In **Production**, select the live organization and click **Connect**. The list shows the live organizations where the email is an admin. Adapty also connects the sandbox organization whose ID has the same suffix as the ID of the live organization, for example `sndbx_5c0e2a9d41b7f3` for `live_5c0e2a9d41b7f3`. If **Connect** fails with **FunnelFox Billing couldn't add Adapty's webhooks, so nothing changed**, try again in 10 minutes. If it fails again, an organization may have no free webhook slot: see [Limitations](#limitations).
+
+   To create new organizations instead, click **Create new organizations instead**, then click **Create organizations**. If the email has no FunnelFox Billing account, the dialog offers new organizations right away: click **Create account**. Adapty creates a live and a sandbox organization and connects them. FunnelFox Billing sends the email an invitation for each organization. Before you go on, accept both invitations and set up a payment provider of the same type in both organizations.
+
+   <ZoomImage id="funnelfox-billing-connect-organizations.webp" width="450px" alt="Choose organizations step of the Connect FunnelFox Billing dialog, with the live organization selected in Production and the Connect button" />
+
+5. Under **Payment provider**, make sure that a provider is selected. If the live organization has one payment provider, Adapty selects it. If it has several, select one. Test purchases use a provider of the same type in the sandbox organization.
+6. Make sure that **Purchases** shows **Possible** under **Production**. For test purchases, it must show **Possible** under **Test mode** too.
+
+<ZoomImage id="funnelfox-billing-connection-connected.webp" width="600px" alt="Connection card on the FunnelFox Billing tab of App settings, with the payment provider and the production and test mode organizations that can take purchases" />
+
+The **FunnelFox Billing** card below **Connection** shows a webhook URL and a signing secret for each environment. These are for a connection set up by hand. When you connect, Adapty adds webhooks with these URLs and secrets to your organizations, so you don't add them in FunnelFox Billing.
+
+### 2. Add FunnelFox Billing to your products \{#add-funnelfox-billing-to-your-products\}
+
+Adapty grants access for a purchase from your organizations, and adds it to analytics, only when an Adapty product of this app has the product ID and price ID of that purchase. Each Adapty product takes one FunnelFox Billing price, so add FunnelFox Billing to a separate Adapty product for each price that you sell.
+
+The Adapty SDK gets each product of a flow or custom paywall from the App Store or Google Play. It opens the checkout only for a product that the store returned. Add FunnelFox Billing to Adapty products that also have their App Store product, for iOS, and their Google Play product, for Android. A product with FunnelFox Billing alone doesn't reach your app, so no button opens the checkout for it.
+
+:::tip
+You can also link and create FunnelFox Billing prices from the terminal with the Adapty CLI: [`adapty stores catalog`](developer-cli-stores#adapty-stores-catalog) lists the prices to link, [`adapty products store-products upsert`](developer-cli-products#adapty-products-store-products-upsert) links one to an Adapty product, and [`adapty products push`](developer-cli-products#adapty-products-push) creates a price and links it. [`adapty stores funnelfox-billing set`](developer-cli-stores#adapty-stores-funnelfox-billing-set) saves the settings of the **Checkout** card. You connect FunnelFox Billing in the dashboard only.
+:::
+
+1. Open the product on the [**Products**](https://app.adapty.io/products) page. For a new product, [create it with its App Store and Google Play products](create-product#create-product-and-push-to-store) first.
+2. Click **+** and select **FunnelFox Billing**, then one of the following:
+   - **Connect existing product**: For a product and price that FunnelFox Billing already has.
+   - **Create in FunnelFox Billing**: For a new price. Adapty creates it in both organizations, with the duration of the Adapty product and its **Price** in USD, and without a trial.
+
+   <ZoomImage id="funnelfox-billing-add-store-menu.webp" width="550px" alt="Menu of the + button next to the store tabs of a product, with the FunnelFox Billing submenu: Connect existing product and Create in FunnelFox Billing" />
+
+3. Fill in the **FunnelFox Billing** tab:
+   - For **Connect existing product**, select the product and its price in the **Product ID** list, then click **Connect FunnelFox Billing product**. The list shows the products of your live organization with the same duration as the Adapty product. A price that another app of the same organization uses is marked **Linked in another app**, and you can't select it.
+   - For **Create in FunnelFox Billing**, keep the suggested **Product ID**, select another product, or enter a new ID. Enter a new **Price ID**. Click **Create in FunnelFox Billing**, then click **Create in FunnelFox Billing** again to confirm. You can't change either ID after that.
+
+   <ZoomImage id="funnelfox-billing-product-connect-list.webp" width="600px" alt="Product ID list on the FunnelFox Billing tab of a product, with the products and prices of the live organization" />
+
+FunnelFox Billing calls a product a feature. **Product ID** is the ident of the feature, and **Price ID** is the ident of one of its prices. When you save a product that you connect, Adapty verifies that the live organization has this price, and adds it to the sandbox organization if it's missing there.
+
+The checkout charges the price that FunnelFox Billing has, with the trial of that price, if it has one. Once the price exists in FunnelFox Billing, the **Price** of the Adapty product and the offer that you select in a **Purchase** action don't change what users pay on the web. To sell a plan with a trial, create a price with the trial in FunnelFox Billing, and connect it to an Adapty product of its own, with its App Store and Google Play products.
+
+Don't change the **Price ID** of a product that has subscribers or is on sale, and don't remove FunnelFox Billing from it. Renewals at the previous price then match no Adapty product, so Adapty doesn't record them: those subscribers lose access at the end of the paid period, while FunnelFox Billing keeps charging them. For up to 20 minutes after the change, the checkout can also still sell the previous price, and Adapty doesn't record those purchases. To sell a new price, connect it to another Adapty product.
+
+### 3. Add a button that opens the checkout
+
+A flow opens the checkout from the **Web Paywall URL** field of its screen, and a custom paywall from its **Web paywall** tab. One checkout link serves every product: the checkout sells the Adapty product that the user selected. To get the link, open the **FunnelFox Billing** tab of [**App settings**](https://app.adapty.io/settings/general) and copy the **Checkout link** from the **Checkout** card. Paste the link as it is: if the link in your flow or custom paywall has `environment=sandbox`, users who aren't on a test device can't pay. For a test purchase, you add the parameter in the browser, as [Test a purchase in sandbox](#test-a-purchase-in-sandbox) describes.
+
+If your flow or custom paywall already opens a FunnelFox web paywall, see [Switch from a FunnelFox web paywall](#switch-from-a-funnelfox-web-paywall).
+
+Open the checkout only with a **Purchase** action set to **Web Payment**, `openWebPaywall`, or a URL from `createWebPaywallUrl`. These add the IDs that the checkout needs: [a link opened any other way doesn't reach the user's profile](web-paywall#open-the-checkout-from-your-app), and the checkout shows **This payment link is incomplete**.
+
+#### Add the button to a flow
+
+1. [Copy the flow](copy-flows), so users outside the allowed regions keep the original.
+2. In the copy, add a button for each product that you sell through the checkout. The buttons can share one screen, for example in a plan picker: each button opens the checkout for its own product. If the buttons show [Apple's disclosure notice](web-paywall#show-apples-disclosure-in-a-flow) first, keep one web purchase button on the screen.
+3. Type the web price into the button text: the price that FunnelFox Billing has for the product. If FunnelFox Billing adds tax, the checkout shows the total with tax, so add a note such as "Applicable sales tax may apply" next to the button.
+4. On the **Interactions** tab of the button, choose when to run the **Purchase** action:
+   - If the storefront allows a direct link, add **On Tap** and assign **Purchase** to it.
+   - To show Apple's disclosure notice before checkout, [set up a custom action for the tap and run **Purchase** after the user continues](web-paywall#show-apples-disclosure-in-a-flow).
+
+   <ZoomImage id="on-tap-purchase.webp" width="500px" alt="Purchase action assigned to a trigger on the Interactions tab" />
+5. In the **Purchase** action, switch to the **Web Payment** tab. From the **Product** dropdown, select a product that has FunnelFox Billing and is available in the store.
+6. Select the **Open in external browser** checkbox: the SDK doesn't close an in-app browser after the payment.
+
+   <ZoomImage id="funnelfox-billing-web-payment-action.webp" width="500px" alt="Purchase action on the Web Payment tab, with the read-only checkout link in Web Paywall URL and Open in external browser selected" />
+7. To set the link that the screen opens, click an empty area of the canvas to open **Screen settings**. In the **Web payment** section, paste the checkout link into the **Web Paywall URL** field. Repeat this step on each screen that has a web purchase button.
+
+   <ZoomImage id="funnelfox-billing-screen-settings-web-payment.webp" width="350px" alt="Web payment section of Screen settings, with the checkout link in the Web Paywall URL field" />
+8. Repeat steps 3–6 for each button that you added in step 2.
+9. [Publish the copy](builder-save-publish#publish-a-flow). Your app loads only published flows, and only a published flow can be added to a placement.
+
+#### Add the button to a custom paywall
+
+1. [Duplicate your custom paywall](duplicate-paywalls) so you can keep the original for other users. If your app uses only flows, [create a custom paywall](create-paywall) with the products that you sell through the checkout.
+2. On the **Web paywall** tab of the new paywall, paste the checkout link and click **Save changes**. One custom paywall can sell all its products: the checkout sells the product that your app code passes.
+3. In your app code, add a web purchase button for each product. When the user taps a button, open the checkout for the selected product by the [rules for their storefront](web-paywall#open-the-checkout-from-your-app). Pass the product, not the paywall, to `openWebPaywall` or `createWebPaywallUrl`: with the paywall, the link has no product, and the checkout shows **This payment link is incomplete**. On the button, show the price that FunnelFox Billing has for the product: the product that the SDK returns carries its App Store or Google Play price.
+
+#### Switch from a FunnelFox web paywall
+
+A web paywall sells its own product at its own price, whatever product the app names. The checkout sells the product that the **Purchase** action or your app code names, at the price that FunnelFox Billing has. You can keep your buttons and the audiences in your placements, but verify them before users get the checkout:
+
+1. [Copy the flow](copy-flows) or [duplicate the custom paywall](duplicate-paywalls). In the copy, replace the web paywall link with the checkout link.
+2. In a flow, make sure that the **Purchase** action of each button names the product of the button, and that this product has FunnelFox Billing. Select **Open in external browser** in each action: the SDK doesn't close an in-app browser after the payment. Type the price that FunnelFox Billing has into the text of each button.
+3. In a custom paywall, make sure that your app code passes the selected product, not the paywall, to `openWebPaywall` or `createWebPaywallUrl`, and opens the external browser. Code that passes the paywall needs an app update: with it, the checkout shows **This payment link is incomplete**.
+4. Set up on the checkout what your web paywalls gave users on their own pages:
+   - **Return to the app**: Set a [link back to your app](#unlock-access-after-the-payment), so that the checkout shows a **Back to the app** button after the payment.
+   - **Apple Pay and Google Pay**: Set them up with the payment provider of your FunnelFox Billing account, as [App2Web: offer Apple Pay and Google Pay](app2web-apple-pay-google-pay#adapty-checkout) describes. The domains that you verified for your web paywalls don't cover the checkout.
+   - **Cancellation**: If you sell subscriptions, add a button that opens the [subscriptions page](#let-subscribers-cancel). This button needs an app update, so release it before you replace the original in your placements.
+5. [Test a purchase](#test-a-purchase-in-sandbox) on the copy.
+6. In each placement, replace the original with the tested copy. Flows, and custom paywalls whose code passes the product, need no app update.
+
+Keep your cancel button for the subscribers who bought on a web paywall: their profiles have `fnlfx_profile_id`, and their subscriptions stay with your payment provider.
+
+### 4. Unlock access after the payment \{#unlock-access-after-the-payment\}
+
+After the payment, the checkout can show a **Back to the app** button that opens your app. To show it, set a link back to your app:
+
+1. Open the **FunnelFox Billing** tab of [**App settings**](https://app.adapty.io/settings/general).
+2. In the **Checkout** card, enter your app's URL scheme or universal link in **Link back to your app**, for example `myapp://checkout`. The checkout shows the same link on iOS and Android, so use a link that opens your app on both.
+3. Click **Save**.
+
+<ZoomImage id="funnelfox-billing-checkout-card.webp" width="600px" alt="Checkout card on the FunnelFox Billing tab of App settings, with the checkout link, the manage subscription link, myapp://checkout in Link back to your app, and the Express, Wallet first, Tiles, and Classic templates" />
+
+The button appears on the screens that follow a payment, and on **You already have this subscription**. Without a link back to your app, the checkout asks users to go back to the app themselves. A saved change can take up to a minute to reach the checkout.
+
+When the user returns, close the flow or custom paywall once a profile update shows the access level, as [Unlock access after the payment](web-paywall#unlock-access-after-the-payment) describes.
+
+### 5. Target users in the allowed regions
+
+To show the web purchase button only where the stores allow it, follow [Target users in the allowed regions](web-paywall#target-users-in-the-allowed-regions).
+
+### 6. Let subscribers cancel \{#let-subscribers-cancel\}
+
+If you sell only lifetime products, go to [Step 7](#test-a-purchase-in-sandbox). The App Store and Google Play don't list the subscriptions that users buy on the checkout. Subscribers manage them on the subscriptions page of the checkout, `https://<Adapty app ID>.paywall.adapty.io/manage`. The page lists the subscriptions that the profile bought on the checkout, with the price, the status, and the date of the next charge or of the end of access. Lifetime purchases don't appear there. On the page, subscribers can:
+
+- Cancel a subscription: **Cancel subscription**, then **Yes, cancel**. The access level stays active until the end of the paid period, and FunnelFox Billing doesn't charge again. If the last payment failed, the access ends at once, and the page says so before the subscriber confirms.
+- Turn the renewal back on with **Turn renewal back on**, while a canceled subscription still gives access.
+
+<ZoomImage id="funnelfox-billing-manage-subscriptions.webp" width="350px" alt="Subscriptions page of the checkout with a canceled monthly subscription that can turn its renewal back on, and a yearly subscription in a trial that can be canceled" />
+
+Adapty receives each change from FunnelFox Billing and updates the profile. When the subscriber returns to the app, fetch the profile: it shows whether the subscription renews.
+
+To let subscribers open the page, add a button to your app, for example in its account settings. On tap, open the **Manage subscription link** in the browser: you copy it from the **Checkout** card on the **FunnelFox Billing** tab of [**App settings**](https://app.adapty.io/settings/general). Add to its end the profile ID that <InlineTooltip tooltip="getProfile">[iOS](ios-check-subscription-status), [Android](android-check-subscription-status), [React Native](react-native-check-subscription-status), [Flutter](flutter-check-subscription-status), [Unity](unity-check-subscription-status), [Kotlin Multiplatform](kmp-check-subscription-status), and [Capacitor](capacitor-check-subscription-status)</InlineTooltip> returns:
+
+```
+https://<Adapty app ID>.paywall.adapty.io/manage?adapty_profile_id=<profile ID>
+```
+
+The page needs only the profile ID, so anyone who has this link can manage the subscriptions of the profile. Open the link from your app only, and don't share it.
+
+For a profile without subscriptions from the checkout, the page says **No subscriptions here** and tells App Store and Google Play subscribers to manage their subscriptions in the store. So you can show the button to every user. The page doesn't list subscriptions from a FunnelFox web paywall: for their subscribers, keep your cancel button, as [Switch from a FunnelFox web paywall](#switch-from-a-funnelfox-web-paywall) describes.
+
+### 7. Test a purchase in sandbox \{#test-a-purchase-in-sandbox\}
+
+A test purchase goes through your sandbox organization, so you pay with a test card. Your flow or custom paywall keeps the same checkout link for production and for tests. The checkout opens in production by default, and you switch a checkout page to sandbox in the browser. The checkout makes a test purchase only when both of these conditions are met:
+
+- The address of the checkout page has the `environment=sandbox` parameter. Without this parameter, a purchase is a production purchase.
+- The profile in the address belongs to a [test device](test-devices) of the app. For other profiles, the checkout shows **Test purchases are for test devices**.
+
+With Primer, Apple Pay doesn't work in sandbox, so test with a card. The sandbox checkout can also show payment methods that your production checkout doesn't offer.
+
+Before the test, make sure that only your test build gets the checkout. The audience from [Step 5](#5-target-users-in-the-allowed-regions) must match your test build and no app version that your users have, for example with **App Version (current)** ≥ your next app version. If a released app version already matches the audience, test on a published copy of the flow or custom paywall, in an audience that only your test build matches.
+
+1. Add your device in **App settings** > **General** > **Test devices**, as [Testing devices](test-devices#mark-your-device-as-test) describes.
+2. On the test device, run your test build. Open the flow or custom paywall that has the checkout link, and tap the web purchase button. If Apple's disclosure notice appears, choose to stay in the app, and verify that the checkout stays closed. Then tap the button again and choose to continue. The checkout opens in the browser, and it should show the name and price of the product on the button.
+3. In the address bar of the browser, add `&environment=sandbox` to the end of the address, and open the page again. The address already has the parameters that the Adapty SDK added, so start with `&`.
+4. Pay with a test card of your payment provider. If you set a link back to your app, tap **Back to the app**. Otherwise, return to the app yourself. Verify that the app closes the flow or custom paywall and shows the paid features.
+5. In the [**Event feed**](event-feed), find the purchase. Its **Environment** should be **Sandbox**. Click **Open profile** and verify that the access level is active.
+6. If you sell subscriptions, tap the cancel button from [Step 6](#let-subscribers-cancel) in your test build, and add `&environment=sandbox` to the end of the address in Safari or Chrome: an in-app browser has no address bar that you can edit. The page then shows the subscriptions of your sandbox organization. Cancel the test subscription, and verify that the [**Event feed**](event-feed) shows the cancellation for the profile.
+
+You don't change the checkout link for tests, so you have nothing to remove before release, and you can make a test purchase at any time.
+
+## Offer Apple Pay and Google Pay
+
+The checkout shows the wallets that you turn on with your payment provider. For Apple Pay, and for Google Pay with Stripe, you also register the checkout domain with the provider. See [App2Web: offer Apple Pay and Google Pay](app2web-apple-pay-google-pay#adapty-checkout).
+
+## Choose the look of the checkout \{#choose-the-look-of-the-checkout\}
+
+If your payment provider is Primer, you can choose how the payment form of the checkout looks. Open the **FunnelFox Billing** tab of [**App settings**](https://app.adapty.io/settings/general). In the **Checkout** card, select a template under **Template** and click **Save**:
+
+- **Express**: Wallets first, with the card form open below them. The checkout uses this template until you select another.
+- **Wallet first**: Wallets first, with the card form behind a button.
+- **Tiles**: A tile for each payment method.
+- **Classic**: A list of payment methods, where the selected one opens. It doesn't take the colors of the rest of the checkout page, and its pay button doesn't show the amount.
+
+<ZoomImage id="funnelfox-billing-checkout-card.webp" width="600px" alt="Checkout card on the FunnelFox Billing tab of App settings, with the checkout link, the manage subscription link, myapp://checkout in Link back to your app, and the Express, Wallet first, Tiles, and Classic templates" />
+
+A saved template can take up to a minute to reach the checkout. With Stripe and Adyen, the checkout has one look, so the card doesn't show **Template**.
+
+## Change or disconnect the organizations
+
+:::warning
+When the app leaves an organization, Adapty removes its webhook from that organization. FunnelFox Billing keeps charging the subscribers of that organization, but their renewals no longer reach Adapty, so their access levels end with the paid period. Change or disconnect the organizations only when they have no active subscriptions from your checkout.
+:::
+
+To manage the connection, open the menu (**⋮**) in the **Connection** card:
+
+- **Change organizations**: Before you change, make sure that the new organizations have the same products and prices: your Adapty products keep their product IDs and price IDs. Then select another live organization of the connected email and click **Save**. You don't need a new code. If the new live organization has several payment providers, select one under **Payment provider**: until you do, the checkout shows **Payments aren't available right now**. If you offer Apple Pay and the new organization uses another payment provider account, add the checkout domain to it, as [App2Web: offer Apple Pay and Google Pay](app2web-apple-pay-google-pay#set-up-apple-pay-on-the-adapty-checkout) describes.
+- **Disconnect**: Adapty stops receiving the purchases, renewals, cancellations, and refunds of both organizations. Until you connect again, the checkout shows **Payments aren't available right now**. Before you disconnect, show the in-app purchase version of your flows and custom paywalls to the audiences that open the checkout.
+
+## Limitations
+
+- **Apple Pay with Primer works in production only**: Make test purchases with a card.
+- **One payment provider per app**: Production and test purchases use the same type of provider.
+- **Up to six apps per organization**: An organization has seven webhook slots. Adapty leaves the first one to FunnelFox and adds the webhook of each app to one of the other six. Webhooks that you add yourself take slots too. When the live or the sandbox organization has no free slot, **Connect** fails with **FunnelFox Billing couldn't add Adapty's webhooks, so nothing changed**. Trying again doesn't help: to free a slot, remove a webhook that you added in FunnelFox Billing, or disconnect another app from the organization.
+- **Each price in one product**: Within one organization, a price can belong to one Adapty product of one app. FunnelFox Billing sends every purchase of the organization to each app connected to it.
+- **The subscriptions page shows the subscriptions of one profile**: It lists the subscriptions that the profile in the link bought, in the organizations that are connected now. If the user now has another profile, for example after signing in to an account that has its own profile, the page doesn't show the subscriptions of the earlier profile. To cancel such a subscription for the subscriber, find it in FunnelFox Billing by the ID of the profile that bought it, which FunnelFox Billing shows as the **External ID**, and turn off its renewal with **Cancel (disable autorenew)**.
+- **Full refunds only**: Adapty records a refund when FunnelFox Billing refunds the whole order. After a partial refund, the purchase keeps its full amount and its access level. Unless you select **Soft refund** in FunnelFox Billing, a refund also turns off the renewal, so the subscription ends with the paid period.
+
+## Troubleshooting
+
+The checkout shows a message when it can't take a payment:
+
+| Message on the checkout | Cause | Fix |
+| --- | --- | --- |
+| **This payment link is incomplete** | The link has no profile ID, variation ID, or Adapty product ID, or its `environment` value isn't `sandbox` or `production`, such as `Sandbox`. The checkout names the parameter after **Missing in the link**. Someone opened the checkout link by hand or through an **Open URL** action, or your app passed the paywall instead of the product to `openWebPaywall` or `createWebPaywallUrl`. | Open the checkout with a **Purchase** action set to **Web Payment**, or, in a custom paywall, pass the selected product to `openWebPaywall` or `createWebPaywallUrl`. See [Add a button that opens the checkout](#3-add-a-button-that-opens-the-checkout). For a test purchase, add `&environment=sandbox` in lowercase. |
+| **This product isn't available** | The Adapty product has no FunnelFox Billing product, or FunnelFox Billing doesn't have its price in the organization. | [Add FunnelFox Billing to the product](#add-funnelfox-billing-to-your-products), and verify the IDs on its **FunnelFox Billing** tab. |
+| **Payments aren't available right now** | The app isn't connected to FunnelFox Billing, or no payment provider is selected for the organization. For a test purchase, the sandbox organization isn't connected or has no provider of the selected type. | In **App settings** > **FunnelFox Billing**, make sure that **Purchases** shows **Possible** for the organization. See [Connect FunnelFox Billing](#connect-funnelfox-billing). |
+| **Test purchases are for test devices** | The address has `environment=sandbox`, and the profile isn't a test device of the app. | To test, [add the device as a test device](test-devices#mark-your-device-as-test). If your users see this message, remove `environment=sandbox` from the checkout link in your flow or custom paywall. If you changed a flow, publish it again. |
+| **You already have this subscription** | The profile in the link already has an active subscription or a lifetime purchase of the same FunnelFox Billing product, at any of its prices. FunnelFox Billing refuses a second one and doesn't charge the user. In tests, this happens when one test profile buys the same product again. | To repeat a test purchase, use a new profile: reinstall the app and don't sign in. If you added the device as a test device by its profile ID, [add the new profile](test-devices#mark-your-device-as-test). |
+| **The payment page didn't load** | The checkout couldn't load the product, the payment provider, or the payment session: Adapty or FunnelFox Billing returned an error that the checkout doesn't explain, or no response. | Tap **Try again**. If the message stays, make sure that **Purchases** shows **Possible** in **App settings** > **FunnelFox Billing**. |
+
+The subscriptions page shows its own messages:
+
+| Message on the subscriptions page | Cause | Fix |
+| --- | --- | --- |
+| **No subscriptions here** | The profile in the link has no subscription from the checkout in the organization that is connected for the environment of the link. In a test, the address has no `environment=sandbox`. | For a test, add `&environment=sandbox` to the address. For a subscriber who now has another profile, see [Limitations](#limitations). |
+| **This link is incomplete** | The link has no profile ID, the profile ID isn't a UUID, or its `environment` value isn't `sandbox` or `production`. The page names the parameter after **Missing in the link**. | Build the link with the profile ID of the current profile, as [Let subscribers cancel](#let-subscribers-cancel) describes. |
+| **Subscriptions aren't available right now** | The app isn't connected to FunnelFox Billing. | See [Connect FunnelFox Billing](#connect-funnelfox-billing). |
+| **Test purchases are for test devices** | The address has `environment=sandbox`, and the profile isn't a test device of the app. | [Add the device as a test device](test-devices#mark-your-device-as-test). |
+
+If the checkout shows **Payment successful** but your app doesn't unlock the paid features, look for the purchase in the [**Event feed**](event-feed):
+
+- **The purchase isn't there**: No Adapty product of the app has the product ID and price ID of the purchase, so Adapty didn't record it. [Add FunnelFox Billing to the product](#add-funnelfox-billing-to-your-products) with this price.
+- **The purchase is on another profile**: Your app reads another profile than the one that opened the checkout. See the warning in [How it works](#how-it-works).
+- **The purchase is on the profile, with the access level**: Your app doesn't close the flow or custom paywall after the profile update. See [Unlock access after the payment](#unlock-access-after-the-payment).
