@@ -1,9 +1,8 @@
-import { stripComments, stripImageMarkup } from './generate-md.mjs';
+import { stripContent } from './generate-md.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LLM_SKILL_NOTE } from './llm-skill-note.mjs';
-import { resolveLocaleOnly } from './locale-only.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SIDEBARS_DIR = path.resolve(__dirname, '../src/data/sidebars');
@@ -110,77 +109,6 @@ async function getLocaleReusableComponents(baseComponents, locale) {
     return components;
 }
 
-// Strip content (remove imports, Zoom components, inline reusable components)
-function stripContent(content, reusableComponents, locale = 'en') {
-    let processed = content;
-
-    // 0. Remove MDX/HTML comments before anything else, so hidden unreleased
-    // features and TODOs never reach the LLM bundles.
-    processed = stripComments(processed);
-
-    // 1. Remove imports
-    processed = stripMdxImports(processed);
-
-    // 2. Inline Reusable Components first, so that the steps below clean their content too
-    for (const [name, componentContent] of Object.entries(reusableComponents)) {
-        const regex = new RegExp(`<${name}\\s*\\/>`, 'g');
-        processed = processed.replace(regex, componentContent);
-    }
-
-    // 3. Remove Zoom and ZoomImage tags
-    processed = stripImageMarkup(processed);
-
-    // Drop YouTube embeds — a bare iframe URL teaches a plain-text reader
-    // nothing. Three forms are matched: the <YouTube /> component, and the
-    // div-wrapped and bare iframes that predate it, which src/locales still
-    // carries until each file is retranslated from its English source.
-    processed = processed.replace(/<YouTube\b[^>]*\/>/g, '');
-    // A narrated walkthrough is a video player; like a YouTube embed, it carries nothing for a text reader.
-    processed = processed.replace(/<NarratedVideo\b[^>]*\/>/g, '');
-    // Demo loops are dropped like screenshots: the surrounding prose already states what they show.
-    processed = processed.replace(/<DocVideo\b[^>]*\/>/g, '');
-    processed = processed.replace(/<div[^>]*>\s*<iframe\b[^>]*youtube\.com\/embed[\s\S]*?<\/div>/g, '');
-    processed = processed.replace(/<iframe\b[^>]*youtube\.com\/embed[\s\S]*?(?:<\/iframe>|\/>)/g, '');
-    processed = processed.replace(/<Zoom>(.*?)<\/Zoom>/gs, '$1');
-
-    // Replace Inline icon component with its alt text: <Inline id="..." alt="Edit" ... /> → Edit
-    processed = processed.replace(/<Inline\s+[^>]*alt="([^"]*)"[^>]*\/>/g, '$1');
-    processed = processed.replace(/<Inline\s+[^>]*\/>/g, '');
-
-    // Flatten <AgentChat> transcripts into labelled paragraphs: the caption
-    // first, then each <ChatTurn> as "**User:**", "**Agent:**" and so on.
-    processed = processed.replace(/<AgentChat\b([^>]*)>/g, (_, attrs) => {
-        const caption = attrs.match(/caption="([^"]*)"/)?.[1];
-        return caption ? `*${caption}*\n` : '';
-    });
-    processed = processed.replace(/<\/AgentChat>/g, '');
-    processed = processed.replace(/<ChatTurn\b([^>]*)>/g, (_, attrs) => {
-        const role = attrs.match(/role="([^"]*)"/)?.[1];
-        const summary = attrs.match(/summary="([^"]*)"/)?.[1];
-        if (role === 'user') return '\n**User:** ';
-        if (role === 'tool') return `\n**Agent ran:** ${summary ?? ''}\n`;
-        if (role === 'confirm') return `\n**Agent asks:** ${summary ?? ''}\n`;
-        return '\n**Agent:**\n';
-    });
-    processed = processed.replace(/<\/ChatTurn>/g, '');
-
-    // Keep <LocaleOnly> content only in the listed locales' exports (English is 'en').
-    processed = resolveLocaleOnly(processed, locale);
-
-    // Replace <SkillPromo ... /> with a plain-text promo + a markdown link to the skill repo
-    processed = processed.replace(
-        /<SkillPromo\b[^>]*\/>/g,
-        'For a fully automated integration, use the [adapty-integration skill](https://github.com/adaptyteam/adapty-skills): it runs the whole integration from your AI coding tool in one command.'
-    );
-
-    // 4. HTML comments are already gone — stripComments() handled them in step 0.
-
-    // 5. Clean extra empty lines
-    processed = processed.replace(/\n{3,}/g, '\n\n');
-
-    return processed.trim();
-}
-
 // Check if a document is marked as draft
 function isDraft(content) {
     const match = content.match(/^---\s*\n([\s\S]*?)\n---/);
@@ -239,40 +167,30 @@ function extractDocIds(items, docIds = []) {
     return docIds;
 }
 
-// Find a doc file by searching all subdirectories under DOCS_BASE (recursively)
+// Find a doc file in any subdirectory of DOCS_BASE. A sidebar id is lower case, a file name can have capitals.
+let docFiles;
 async function findDocFile(docId) {
-    const filename = `${docId}.mdx`;
-
-    async function search(dir) {
-        const entries = await fs.readdir(dir, { withFileTypes: true });
-        for (const entry of entries) {
-            if (entry.isDirectory()) {
-                const result = await search(path.join(dir, entry.name));
-                if (result) return result;
-            } else if (entry.name === filename) {
-                return path.join(dir, entry.name);
-            }
-        }
-        return null;
-    }
-
-    return search(DOCS_BASE);
+    docFiles ??= new Map((await fs.readdir(DOCS_BASE, { recursive: true }))
+        .map((file) => [path.basename(file).toLowerCase(), path.join(DOCS_BASE, file)]));
+    return docFiles.get(`${docId}.mdx`.toLowerCase()) ?? null;
 }
 
 // Find the source file for a docId. When `locale` is provided, prefer
-// src/locales/<locale>/<docId>.{mdx,md} and fall back to the English file
-// in src/content/docs (recursive search).
+// the file of the same name in src/locales/<locale> and fall back to the English
+// file in src/content/docs.
 async function findSourceFile(docId, locale) {
+    const docFile = await findDocFile(docId);
     if (locale) {
+        const name = docFile ? path.parse(docFile).name : docId;
         for (const ext of ['mdx', 'md']) {
-            const localePath = path.join(LOCALES_BASE_DIR, locale, `${docId}.${ext}`);
+            const localePath = path.join(LOCALES_BASE_DIR, locale, `${name}.${ext}`);
             try {
                 await fs.access(localePath);
                 return localePath;
             } catch { /* try next */ }
         }
     }
-    return findDocFile(docId);
+    return docFile;
 }
 
 // Process a single markdown file. When `locale` is provided, the locale
