@@ -154,7 +154,7 @@ export function stripImageMarkup(content) {
     return result + (fence ? content.slice(start) : strip(content.slice(start)));
 }
 
-function stripContent(content, reusableComponents, locale = 'en') {
+export function stripContent(content, reusableComponents, locale = 'en') {
     let processed = content;
 
     // 1. Remove imports
