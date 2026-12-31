@@ -268,7 +268,7 @@ ${content}
 // Remove `{/* ... */}` and `<!-- ... -->` comments, including multi-line ones,
 // while leaving fenced code blocks untouched. Snippets legitimately contain both
 // — an AndroidManifest example, a JSX sample — and those must survive verbatim.
-export function stripComments(content) {
+function stripComments(content) {
     const PAIRS = [['{/*', '*/}'], ['<!--', '-->']];
     const lines = content.split('\n');
     const out = [];
@@ -466,7 +466,7 @@ async function main() {
 }
 
 // Run only when executed directly: generate-platform-llms-full.mjs imports
-// stripComments from here, which used to start a second, concurrent export.
+// stripContent from here, which used to start a second, concurrent export.
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     main().catch((err) => {
         console.error(err);

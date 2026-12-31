@@ -176,8 +176,8 @@ async function findDocFile(docId) {
 }
 
 // Find the source file for a docId. When `locale` is provided, prefer
-// src/locales/<locale>/<docId>.{mdx,md} and fall back to the English file
-// in src/content/docs (recursive search).
+// the file of the same name in src/locales/<locale> and fall back to the English
+// file in src/content/docs.
 async function findSourceFile(docId, locale) {
     const docFile = await findDocFile(docId);
     if (locale) {
